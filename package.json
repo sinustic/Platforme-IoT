@@ -15,7 +15,7 @@
     "postinstall": "npm run build:packages",
     "dev:api": "npm run start:dev -w @sinusiot/api",
     "dev:web": "npm run dev -w @sinusiot/web",
-    "test": "npm run test -w @sinusiot/message-model && npm run test -w @sinusiot/api && npm run test:e2e -w @sinusiot/api",
+    "test": "npm run test -w @sinusiot/message-model && npm run test -w @sinusiot/web && npm run test -w @sinusiot/api && npm run test:e2e -w @sinusiot/api",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build:packages && npm run build -w @sinusiot/api && npm run build -w @sinusiot/web",
     "stack:up": "docker compose -f deploy/docker-compose.yml up -d",

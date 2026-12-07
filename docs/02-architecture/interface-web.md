@@ -1,0 +1,35 @@
+# Interface web
+
+Application React 19 + Vite (`apps/web`), en TypeScript, servie sous `/` et qui appelle l'API sous `/api/v1` (en développement, Vite relaie `/api` vers `localhost:3000`).
+
+## Écrans
+
+| Chemin | Contenu |
+| --- | --- |
+| (sans session) | Connexion par e-mail et mot de passe |
+| `/objets` | Objets de l'espace : état, fraîcheur du dernier message, batterie, signal, dernières valeurs ; filtres par état et recherche ; ajout d'un objet (opérateur) |
+| `/objets/:id` | Fiche : dernières valeurs, courbe d'une mesure sur 24 h, 7 j ou 30 j (moyenne et écart min–max, valeurs en tableau), position (opérateur) |
+| `/carte` | Objets placés sur une carte OpenStreetMap, colorés par état |
+
+Un utilisateur rattaché à plusieurs espaces (ou un super-admin) change d'espace depuis le bandeau.
+
+## Règles d'affichage
+
+- **États** : actif, muet (aucun message depuis 6 h), jamais vu, désactivé. Chaque état a une icône, un libellé et une couleur réservée. Le seuil de 6 h deviendra réglable par profil d'objet.
+- **Batterie** : lue dans les mesures `battery`, `battery.level` (%), `battery.voltage` (V) ou l'alerte `battery.low`.
+- **Signal** : meilleure réception du dernier message. LoRaWAN : bon si SNR ≥ 0 dB et RSSI ≥ −110 dBm, moyen si SNR ≥ −10 dB, faible sinon. Cellulaire : bon dès −85 dBm, moyen dès −100 dBm.
+- **Courbes** : agrégées par l'API (`/measurements/series`), environ 300 points quelle que soit la période.
+
+## Choix techniques
+
+| Besoin | Outil |
+| --- | --- |
+| Navigation | React Router |
+| Données serveur, cache, rafraîchissement (30 s) | TanStack Query |
+| Carte | Leaflet (`react-leaflet`), chargée seulement sur la page Carte |
+| Courbes | Composant SVG maison (`SeriesChart`), sans dépendance |
+| Police | Schibsted Grotesk, embarquée (`@fontsource`) |
+
+Le jeton de connexion est gardé dans le `localStorage` du navigateur jusqu'à son expiration. En production, l'API et l'interface doivent être servies sur le même domaine en HTTPS.
+
+Les tuiles `tile.openstreetmap.org` conviennent au développement et aux petits volumes ; en production, prévoir un fournisseur de tuiles ou un serveur de tuiles propre (politique d'usage d'OpenStreetMap).

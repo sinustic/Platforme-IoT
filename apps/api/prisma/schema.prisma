@@ -69,6 +69,9 @@ model Device {
   source     String
   externalId String    @map("external_id")
   enabled    Boolean   @default(true)
+  /// Position fixe de l'objet (WGS 84), pour la carte.
+  latitude   Float?
+  longitude  Float?
   lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 

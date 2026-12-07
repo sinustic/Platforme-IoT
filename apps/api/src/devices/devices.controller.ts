@@ -41,6 +41,16 @@ export class DevicesController {
     return this.devices.listForTenant(tenantId);
   }
 
+  /** Objets avec dernières valeurs et signal, pour la liste et la carte de l'interface. */
+  @Get('tenants/:tenantId/devices/overview')
+  overview(
+    @CurrentPrincipal() p: Principal,
+    @Param('tenantId', ParseUUIDPipe) tenantId: string,
+  ) {
+    this.access.assertTenant(p, tenantId, 'VIEWER');
+    return this.devices.overview(tenantId);
+  }
+
   /** Objets qui ont émis sans être enregistrés : à provisionner (opérateurs plateforme). */
   @Get('unknown-devices')
   unknown(@CurrentPrincipal() p: Principal) {

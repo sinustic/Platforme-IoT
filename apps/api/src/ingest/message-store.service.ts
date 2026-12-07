@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { NormalizedMessage } from '@sinusiot/message-model';
 import { AlertsService } from '../alerts/alerts.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { WebhooksService } from '../webhooks/webhooks.service.js';
 import {
   toStoredValue,
   uniqueByName,
@@ -31,6 +32,7 @@ export class MessageStoreService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly alerts: AlertsService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   async store(
@@ -112,6 +114,9 @@ export class MessageStoreService {
       await this.alerts
         .evaluateMessage(device, measurements)
         .catch((e) => this.logger.error(`alertes : ${String(e)}`));
+      await this.webhooks
+        .onMeasurement(device, { ...message, measurements })
+        .catch((e) => this.logger.error(`webhooks : ${String(e)}`));
     }
     return result;
   }

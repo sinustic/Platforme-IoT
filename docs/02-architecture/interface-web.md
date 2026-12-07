@@ -43,3 +43,11 @@ Visible seulement des super-administrateurs, sous un séparateur dans le menu, a
 - **Passerelle** : état et durée, trafic par heure ou par jour (histogramme), qualité radio (SNR et RSSI médians, part des trames faibles, répartition des facteurs d'étalement), objets entendus du moins bien reçu au mieux reçu, historique des pannes.
 
 Hors ligne utilise la couleur critique, toujours avec une icône (antenne barrée) et un libellé.
+
+## Intégrations (opérateurs et administrateurs d'un espace)
+
+- **Webhooks** : liste avec état du dernier envoi, création (administrateur), secret affiché une seule fois, envoi de test, journal des 50 derniers envois avec relance, désactivation, nouveau secret, suppression.
+- **Export** des mesures de tout l'espace en CSV (Excel français ou CSV standard), sur 7 jours à 12 mois.
+- Lien vers la documentation de l'API (`/api/docs`).
+
+Sur la fiche objet : export CSV de l'objet et, pour un administrateur, la case « Données ouvertes » avec l'adresse publique.

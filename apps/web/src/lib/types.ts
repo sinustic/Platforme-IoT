@@ -34,6 +34,7 @@ export interface Device {
   latitude: number | null
   longitude: number | null
   lastSeenAt: string | null
+  isPublic: boolean
   createdAt: string
 }
 
@@ -171,4 +172,34 @@ export interface GatewayRadio {
     rssi: number | null
     snr: number | null
   }[]
+}
+
+export type WebhookEvent = 'measurement' | 'alert'
+
+export interface Webhook {
+  id: string
+  tenantId: string
+  deviceId: string | null
+  device: { id: string; name: string } | null
+  name: string
+  url: string
+  events: WebhookEvent[]
+  enabled: boolean
+  failureStreak: number
+  disabledReason: string | null
+  lastSuccessAt: string | null
+  lastFailureAt: string | null
+  createdAt: string
+}
+
+export interface WebhookDelivery {
+  id: string
+  event: string
+  status: 'PENDING' | 'SUCCEEDED' | 'FAILED'
+  attempts: number
+  nextAttemptAt: string
+  lastStatusCode: number | null
+  lastError: string | null
+  createdAt: string
+  deliveredAt: string | null
 }

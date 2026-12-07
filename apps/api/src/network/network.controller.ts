@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { IsIn, IsOptional } from 'class-validator';
 import { AccessService } from '../auth/access.service.js';
@@ -18,6 +19,7 @@ class IncidentsQuery {
 }
 
 /** Supervision du réseau : réservée aux opérateurs de la plateforme. */
+@ApiTags('Réseau')
 @Controller('network')
 export class NetworkController {
   constructor(

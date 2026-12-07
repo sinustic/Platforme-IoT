@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -18,6 +19,7 @@ import {
 } from './tenant.dto.js';
 import { TenantsService } from './tenants.service.js';
 
+@ApiTags('Locataires')
 @Controller('tenants')
 export class TenantsController {
   constructor(

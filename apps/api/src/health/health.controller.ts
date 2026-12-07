@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { Public } from '../auth/decorators.js';
@@ -7,6 +8,7 @@ export const API_VERSION = '0.6.0';
 
 /** État de l'API et de la base, utilisé par l'interface web et la supervision. */
 @Public()
+@ApiTags('Santé')
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}

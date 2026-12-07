@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { AccessService } from '../auth/access.service.js';
 import { CurrentPrincipal } from '../auth/decorators.js';
@@ -5,6 +6,7 @@ import type { Principal } from '../auth/principal.js';
 import { MeasurementsQuery, SeriesQuery } from './measurements.query.js';
 import { MeasurementsService } from './measurements.service.js';
 
+@ApiTags('Mesures')
 @Controller('devices/:deviceId/measurements')
 export class MeasurementsController {
   constructor(

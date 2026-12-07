@@ -1043,16 +1043,16 @@ h3 {
   font-size: 1rem;
   font-weight: 650;
 }
-.radio {
+.radio-quality {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 1.5rem;
   align-items: start;
 }
-.radio .latest {
+.radio-quality .latest {
   grid-template-columns: minmax(0, 1fr);
 }
-.radio p {
+.radio-quality p {
   margin: 0 0 0.75rem;
 }
 .sf-bars {
@@ -1088,7 +1088,7 @@ h3 {
   white-space: nowrap;
 }
 @media (max-width: 760px) {
-  .radio {
+  .radio-quality {
     grid-template-columns: minmax(0, 1fr);
   }
   .incidents li,
@@ -1098,4 +1098,162 @@ h3 {
 }
 .section > p {
   margin: 0;
+}
+
+/* Intégrations (jalon 7) */
+.export,
+.hook-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+.export label,
+.hook-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.export .form-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.hook-form .wide {
+  flex: 1 1 22rem;
+}
+.hook-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  flex-basis: 100%;
+}
+.hook-form legend {
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-block-end: 0.25rem;
+}
+.hook-form .radio {
+  display: inline-flex;
+  font-weight: 400;
+  font-size: 1rem;
+}
+.hook-form .form-actions,
+.hook-form .form-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.secret {
+  border-inline-start: 3px solid var(--ochre);
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.secret p {
+  margin: 0;
+}
+.secret code {
+  font-size: 0.95rem;
+  background: var(--bg);
+  padding: 0.35rem 0.6rem;
+  border-radius: 4px;
+  word-break: break-all;
+  user-select: all;
+}
+.hooks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.hook {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.hook-off {
+  background: var(--line-soft);
+}
+.hook-main p {
+  margin: 0.15rem 0 0;
+}
+.hook-main .ident {
+  word-break: break-all;
+}
+.hook-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  font-size: 0.9rem;
+}
+.link-danger {
+  color: var(--critical);
+}
+.hook-state-off,
+.delivery-failed {
+  color: var(--critical);
+}
+.hook-state-warn {
+  color: var(--warning);
+}
+.delivery-succeeded {
+  color: var(--good);
+}
+.deliveries table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.deliveries th,
+.deliveries td {
+  text-align: start;
+  padding: 0.45rem 0.75rem;
+  border-block-start: 1px solid var(--line-soft);
+}
+.open-data {
+  display: grid;
+  gap: 0.5rem;
+}
+.open-data p {
+  margin: 0;
+}
+.open-data a {
+  word-break: break-all;
+}
+@media (max-width: 860px) {
+  /* Menu en une ligne qui défile, plutôt qu'un débordement de page. */
+  .rail {
+    min-inline-size: 0;
+  }
+  .rail-nav {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .rail-nav a {
+    flex: none;
+  }
+  .rail-nav-platform {
+    margin-block-start: 0;
+  }
+  .rail-nav-platform::before {
+    display: none;
+  }
+}
+.hooks-hint {
+  margin: 0;
+}
+.open-data .switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
 }

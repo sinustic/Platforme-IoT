@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -15,6 +16,7 @@ import type { Principal } from '../auth/principal.js';
 import { CreateDeviceDto, UpdateDeviceDto } from './device.dto.js';
 import { DevicesService } from './devices.service.js';
 
+@ApiTags('Objets')
 @Controller()
 export class DevicesController {
   constructor(
@@ -66,13 +68,18 @@ export class DevicesController {
     return this.access.assertDevice(p, id, 'VIEWER');
   }
 
+  /** Modifie un objet. Rôle : opérateur ; administrateur pour ouvrir ses données (`isPublic`). */
   @Patch('devices/:id')
   async update(
     @CurrentPrincipal() p: Principal,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateDeviceDto,
   ) {
-    await this.access.assertDevice(p, id, 'OPERATOR');
+    await this.access.assertDevice(
+      p,
+      id,
+      dto.isPublic === undefined ? 'OPERATOR' : 'ADMIN',
+    );
     return this.devices.update(id, dto);
   }
 

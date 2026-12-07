@@ -11,19 +11,25 @@ Un message n'est stocké que si l'objet est enregistré (`source` + `externalId`
 | `{ "stored": false, "reason": "unknown_device" }` | Objet non enregistré : il apparaît dans `GET /unknown-devices` |
 | `{ "stored": false, "reason": "device_disabled" }` | Objet désactivé |
 
+L'authentification est décrite dans [authentification.md](authentification.md).
+
 ## `GET /health`
 
 ```json
-{ "status": "ok", "service": "sinusiot-api", "version": "0.1.0" }
+{ "status": "ok", "service": "sinusiot-api", "version": "0.3.0", "database": "up" }
 ```
+
+Route publique (supervision).
 
 ## `POST /ingest/chirpstack?event=up`
 
 Intégration HTTP de ChirpStack v4 (encodage JSON). Les événements autres que `up` sont acceptés et ignorés (`accepted: false`). Dans ChirpStack : *Application > Integrations > HTTP*, URL `http://<api>:3000/api/v1/ingest/chirpstack`, encodage JSON.
 
+La route est protégée par un jeton partagé : définir `INGEST_CHIRPSTACK_TOKEN` côté API et ajouter dans l'intégration HTTP de ChirpStack l'en-tête `Authorization: Bearer <jeton>`. Sans jeton configuré, la route reste ouverte en développement et refuse tout en production (`NODE_ENV=production`).
+
 ## `POST /ingest/direct`
 
-Envoi direct sans serveur réseau : objets cellulaires, passerelles industrielles, scripts.
+Envoi direct sans serveur réseau : objets cellulaires, passerelles industrielles, scripts. Exige une clé API du locataire de l'objet (en-tête `X-API-Key`). Un objet d'un autre locataire ou inconnu est refusé (`403`), sans révéler s'il existe.
 
 ```json
 {
@@ -44,6 +50,8 @@ Si `MQTT_URL` est défini, l'API s'abonne (abonnements partagés `$share/sinusio
 | --- | --- |
 | `application/+/device/+/event/up` | Événements « up » de l'intégration MQTT de ChirpStack (JSON) |
 | `sinusiot/up/{deviceId}` | Envoi direct : même JSON que `POST /ingest/direct`, `deviceId` facultatif |
+
+Sur MQTT, le contrôle d'accès est celui du broker (comptes et ACL Mosquitto, à configurer au jalon 3). Ne pas ouvrir le port 1883 sur Internet sans eux.
 
 ## Format du message normalisé
 
@@ -75,17 +83,21 @@ Types complets : [`packages/message-model/src/message.ts`](../../packages/messag
 
 # API de gestion
 
-| Méthode et chemin | Rôle |
-| --- | --- |
-| `POST /tenants` | Créer un locataire `{ slug, name }` |
-| `GET /tenants`, `GET /tenants/:id` | Lister, consulter (avec le nombre d'objets et de projets) |
-| `POST /tenants/:tenantId/devices` | Enregistrer un objet `{ name, source: "chirpstack" \| "direct", externalId, projectId?, profileId? }` |
-| `GET /tenants/:tenantId/devices` | Objets d'un locataire |
-| `GET /devices/:id`, `PATCH /devices/:id`, `DELETE /devices/:id` | Consulter, renommer ou (dés)activer `{ name?, enabled? }`, supprimer |
-| `GET /unknown-devices` | Objets qui ont émis sans être enregistrés |
-| `GET /devices/:id/measurements?name=&from=&to=&limit=` | Mesures, les plus récentes d'abord (`limit` ≤ 5000, 500 par défaut) |
-| `GET /devices/:id/measurements/latest` | Dernière valeur de chaque grandeur |
+Toutes ces routes exigent un jeton ou une clé API. La colonne « Accès » donne le rôle minimal sur le locataire concerné.
+
+| Méthode et chemin | Rôle | Accès |
+| --- | --- | --- |
+| `POST /tenants` | Créer un locataire `{ slug, name }` | super-admin |
+| `GET /tenants`, `GET /tenants/:id` | Lister les locataires visibles, consulter (avec le nombre d'objets, de projets et de membres) | lecteur |
+| `POST /tenants/:tenantId/devices` | Enregistrer un objet `{ name, source: "chirpstack" \| "direct", externalId, projectId?, profileId? }` | opérateur |
+| `GET /tenants/:tenantId/devices` | Objets d'un locataire | lecteur |
+| `GET /devices/:id` | Consulter un objet | lecteur |
+| `PATCH /devices/:id` | Renommer ou (dés)activer `{ name?, enabled? }` | opérateur |
+| `DELETE /devices/:id` | Supprimer | admin |
+| `GET /unknown-devices` | Objets qui ont émis sans être enregistrés | super-admin |
+| `GET /devices/:id/measurements?name=&from=&to=&limit=` | Mesures, les plus récentes d'abord (`limit` ≤ 5000, 500 par défaut) | lecteur |
+| `GET /devices/:id/measurements/latest` | Dernière valeur de chaque grandeur | lecteur |
+
+Les routes des membres et des clés API sont dans [authentification.md](authentification.md).
 
 Pour ChirpStack, `externalId` est le DevEUI (16 caractères hexadécimaux, stocké en minuscules).
-
-> Ces routes ne sont pas encore protégées : l'authentification et l'isolement par locataire arrivent au jalon 2. Ne pas exposer l'API sur Internet avant.

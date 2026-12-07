@@ -18,9 +18,11 @@ model Tenant {
   name      String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  projects Project[]
-  profiles DeviceProfile[]
-  devices  Device[]
+  projects    Project[]
+  profiles    DeviceProfile[]
+  devices     Device[]
+  memberships Membership[]
+  apiKeys     ApiKey[]
 
   @@map("tenants")
 }
@@ -117,4 +119,59 @@ model UnknownDevice {
 
   @@id([source, externalId])
   @@map("unknown_devices")
+}
+
+/// Rôle d'un utilisateur dans un locataire, du plus fort au plus faible.
+enum TenantRole {
+  ADMIN
+  OPERATOR
+  VIEWER
+}
+
+/// Compte utilisateur (interface web, API).
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  /// Opérateur de la plateforme : voit et gère tous les locataires.
+  isSuperAdmin Boolean  @default(false) @map("is_super_admin")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  memberships Membership[]
+
+  @@map("users")
+}
+
+/// Appartenance d'un utilisateur à un locataire, avec son rôle.
+model Membership {
+  userId    String     @map("user_id") @db.Uuid
+  tenantId  String     @map("tenant_id") @db.Uuid
+  role      TenantRole
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([userId, tenantId])
+  @@index([tenantId])
+  @@map("memberships")
+}
+
+/// Clé d'accès machine d'un locataire : lecture des données et envoi direct.
+model ApiKey {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  name       String
+  /// Début de la clé, affiché pour la reconnaître (la clé entière n'est jamais stockée).
+  prefix     String
+  keyHash    String    @unique @map("key_hash")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("api_keys")
 }

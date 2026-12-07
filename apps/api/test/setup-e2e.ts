@@ -8,3 +8,5 @@ if (!process.env.DATABASE_URL && existsSync('.env.test')) {
 if (!/_test(\?|$)/.test(process.env.DATABASE_URL ?? '')) {
   throw new Error('Les tests e2e exigent une base dont le nom finit par _test');
 }
+process.env.JWT_SECRET ??= 'secret-de-test-uniquement-0123456789abcdef';
+process.env.INGEST_CHIRPSTACK_TOKEN ??= 'jeton-chirpstack-test';

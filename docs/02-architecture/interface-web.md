@@ -34,3 +34,12 @@ Un utilisateur rattaché à plusieurs espaces (ou un super-admin) change d'espac
 Le jeton de connexion est gardé dans le `localStorage` du navigateur jusqu'à son expiration. En production, l'API et l'interface doivent être servies sur le même domaine en HTTPS.
 
 Les tuiles `tile.openstreetmap.org` conviennent au développement et aux petits volumes ; en production, prévoir un fournisseur de tuiles ou un serveur de tuiles propre (politique d'usage d'OpenStreetMap).
+
+## Réseau (opérateurs de la plateforme)
+
+Visible seulement des super-administrateurs, sous un séparateur dans le menu, avec le nombre de passerelles hors ligne. La page ne dépend d'aucun espace.
+
+- **Réseau** : compteurs (en ligne, hors ligne, jamais vues, trames sur 24 h), bandeau des passerelles en panne, tableau trié pannes d'abord, carte des passerelles, incidents récents.
+- **Passerelle** : état et durée, trafic par heure ou par jour (histogramme), qualité radio (SNR et RSSI médians, part des trames faibles, répartition des facteurs d'étalement), objets entendus du moins bien reçu au mieux reçu, historique des pannes.
+
+Hors ligne utilise la couleur critique, toujours avec une icône (antenne barrée) et un libellé.

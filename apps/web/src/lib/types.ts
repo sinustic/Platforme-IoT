@@ -97,3 +97,78 @@ export interface Alert {
   rule: { id: string; name: string; kind: AlertRule['kind'] }
   acknowledgedBy: { id: string; name: string } | null
 }
+
+export type GatewayState = 'ONLINE' | 'OFFLINE' | 'NEVER_SEEN'
+
+export interface GatewayStats {
+  frames: number
+  devices: number
+  rssi: number | null
+  snr: number | null
+}
+
+export interface Gateway {
+  id: string
+  name: string
+  description: string | null
+  latitude: number | null
+  longitude: number | null
+  state: GatewayState
+  lastSeenAt: string | null
+  stateSince: string
+  last24h: GatewayStats
+}
+
+export interface GatewayIncident {
+  id: string
+  gatewayId: string
+  startedAt: string
+  endedAt: string | null
+  gateway?: { name: string; state: GatewayState }
+}
+
+export interface NetworkOverview {
+  supervision: {
+    enabled: boolean
+    offlineAfterSeconds: number
+    lastSyncAt: string | null
+    lastError: string | null
+  }
+  summary: {
+    total: number
+    online: number
+    offline: number
+    neverSeen: number
+    openIncidents: number
+    frames24h: number
+  }
+  gateways: Gateway[]
+}
+
+export interface GatewayDetail extends Gateway {
+  incidents: GatewayIncident[]
+}
+
+export type NetworkPeriod = '24h' | '7d' | '30d'
+
+export interface GatewayTraffic {
+  bucket: 'hour' | 'day'
+  source: 'network-server' | 'sinusiot'
+  points: { time: string; rx: number; tx: number | null }[]
+}
+
+export interface GatewayRadio {
+  frames: number
+  rssi: { p10: number | null; p50: number | null; p90: number | null }
+  snr: { p10: number | null; p50: number | null; p90: number | null }
+  spreadingFactors: { spreadingFactor: number | null; frames: number }[]
+  devices: {
+    deviceId: string
+    name: string
+    tenantId: string
+    tenantName: string
+    frames: number
+    rssi: number | null
+    snr: number | null
+  }[]
+}

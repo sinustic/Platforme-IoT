@@ -299,3 +299,43 @@ model Notification {
   @@index([alertId])
   @@map("notifications")
 }
+
+/// État d'une passerelle LoRaWAN, calculé à partir de sa dernière activité.
+enum GatewayState {
+  NEVER_SEEN
+  ONLINE
+  OFFLINE
+}
+
+/// Passerelle LoRaWAN du réseau, synchronisée depuis ChirpStack.
+model Gateway {
+  /// EUI de la passerelle (16 caractères hexadécimaux, en minuscules).
+  id          String       @id
+  name        String
+  description String?
+  latitude    Float?
+  longitude   Float?
+  state       GatewayState @default(NEVER_SEEN)
+  lastSeenAt  DateTime?    @map("last_seen_at") @db.Timestamptz(3)
+  /// Instant du dernier changement d'état.
+  stateSince  DateTime     @default(now()) @map("state_since") @db.Timestamptz(3)
+  syncedAt    DateTime     @default(now()) @map("synced_at") @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  incidents GatewayIncident[]
+
+  @@map("gateways")
+}
+
+/// Période pendant laquelle une passerelle était hors ligne.
+model GatewayIncident {
+  id        String    @id @default(uuid()) @db.Uuid
+  gatewayId String    @map("gateway_id")
+  startedAt DateTime  @map("started_at") @db.Timestamptz(3)
+  endedAt   DateTime? @map("ended_at") @db.Timestamptz(3)
+
+  gateway Gateway @relation(fields: [gatewayId], references: [id], onDelete: Cascade)
+
+  @@index([gatewayId, startedAt(sort: Desc)])
+  @@map("gateway_incidents")
+}

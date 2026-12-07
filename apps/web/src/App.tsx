@@ -5,6 +5,8 @@ import { AlertsPage } from './pages/AlertsPage'
 import { SessionProvider } from './lib/session'
 import { DeviceDetailPage } from './pages/DeviceDetailPage'
 import { DevicesPage } from './pages/DevicesPage'
+import { GatewayPage } from './pages/GatewayPage'
+import { NetworkPage } from './pages/NetworkPage'
 import { LoginPage } from './pages/LoginPage'
 
 // La carte (Leaflet) n'est chargée qu'à la demande.
@@ -20,6 +22,8 @@ export default function App() {
             <Route path="objets" element={<DevicesPage />} />
             <Route path="objets/:id" element={<DeviceDetailPage />} />
             <Route path="alertes" element={<AlertsPage />} />
+            <Route path="reseau" element={<NetworkPage />} />
+            <Route path="reseau/:id" element={<GatewayPage />} />
             <Route
               path="carte"
               element={

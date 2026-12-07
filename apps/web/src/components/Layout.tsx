@@ -1,10 +1,13 @@
-import { NavLink, Outlet } from 'react-router'
-import { useActiveAlerts } from '../lib/queries'
+import { NavLink, Outlet, useLocation } from 'react-router'
+import { useActiveAlerts, useNetwork } from '../lib/queries'
 import { useSession } from '../lib/session'
 import { Wordmark } from './Wordmark'
 
 export function Layout() {
   const { me, tenants, tenant, selectTenant, logout } = useSession()
+  const { pathname } = useLocation()
+  // La supervision du réseau ne dépend d'aucun espace.
+  const needsTenant = !pathname.startsWith('/reseau')
   return (
     <div className="app">
       <aside className="rail">
@@ -30,6 +33,12 @@ export function Layout() {
             {tenant && <AlertCount tenantId={tenant.id} />}
           </NavLink>
           <NavLink to="/carte">Carte</NavLink>
+          {me.isSuperAdmin && (
+            <NavLink to="/reseau" className="rail-nav-platform">
+              Réseau
+              <OfflineCount />
+            </NavLink>
+          )}
         </nav>
         <div className="rail-user">
           <span>{me.name}</span>
@@ -39,7 +48,7 @@ export function Layout() {
         </div>
       </aside>
       <main className="main">
-        {tenant ? (
+        {tenant || !needsTenant ? (
           <Outlet />
         ) : (
           <div className="page">
@@ -64,6 +73,19 @@ function AlertCount({ tenantId }: { tenantId: string }) {
     <span className="nav-count">
       {open}
       <span className="visually-hidden"> à traiter</span>
+    </span>
+  )
+}
+
+/** Passerelles hors ligne, à côté du lien Réseau. */
+function OfflineCount() {
+  const network = useNetwork()
+  const down = network.data?.summary.offline ?? 0
+  if (!down) return null
+  return (
+    <span className="nav-count">
+      {down}
+      <span className="visually-hidden"> hors ligne</span>
     </span>
   )
 }

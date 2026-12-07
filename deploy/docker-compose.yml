@@ -1,0 +1,92 @@
+# Pile d'infrastructure SinusIoT : base de données, broker MQTT, serveur réseau LoRaWAN.
+# L'API et l'interface web tournent à part (npm run dev:api / dev:web) en développement.
+#
+# Démarrage : cp deploy/.env.example deploy/.env && npm run stack:up
+name: sinusiot
+
+services:
+  postgres:
+    image: timescale/timescaledb:latest-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans deploy/.env}
+      POSTGRES_DB: postgres
+      CHIRPSTACK_DB_PASSWORD: ${CHIRPSTACK_DB_PASSWORD:?définir CHIRPSTACK_DB_PASSWORD}
+      SINUSIOT_DB_PASSWORD: ${SINUSIOT_DB_PASSWORD:?définir SINUSIOT_DB_PASSWORD}
+    volumes:
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save 300 1 --save 60 100 --appendonly no
+    volumes:
+      - redis-data:/data
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  chirpstack:
+    image: chirpstack/chirpstack:4
+    command: -c /etc/chirpstack
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      mosquitto:
+        condition: service_started
+    environment:
+      MQTT_BROKER_HOST: mosquitto
+      REDIS_HOST: redis
+      POSTGRESQL_HOST: postgres
+      CHIRPSTACK_DB_PASSWORD: ${CHIRPSTACK_DB_PASSWORD}
+      CHIRPSTACK_API_SECRET: ${CHIRPSTACK_API_SECRET:?définir CHIRPSTACK_API_SECRET}
+    volumes:
+      - ./chirpstack:/etc/chirpstack:ro
+    ports:
+      - "8080:8080"
+
+  # Passerelles en LoRa Basics Station (recommandé : TLS en production).
+  chirpstack-gateway-bridge-basicstation:
+    image: chirpstack/chirpstack-gateway-bridge:4
+    restart: unless-stopped
+    command: -c /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge-basicstation-eu868.toml
+    depends_on:
+      - mosquitto
+    volumes:
+      - ./chirpstack-gateway-bridge:/etc/chirpstack-gateway-bridge:ro
+    ports:
+      - "3001:3001"
+
+  # Passerelles en Semtech UDP Packet Forwarder (essais uniquement : non chiffré).
+  chirpstack-gateway-bridge-udp:
+    image: chirpstack/chirpstack-gateway-bridge:4
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    environment:
+      INTEGRATION__MQTT__AUTH__GENERIC__SERVERS: tcp://mosquitto:1883
+      INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE: eu868/gateway/{{ .GatewayID }}/event/{{ .EventType }}
+      INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: eu868/gateway/{{ .GatewayID }}/state/{{ .StateType }}
+      INTEGRATION__MQTT__COMMAND_TOPIC_TEMPLATE: eu868/gateway/{{ .GatewayID }}/command/#
+    ports:
+      - "1700:1700/udp"
+
+volumes:
+  postgres-data:
+  redis-data:

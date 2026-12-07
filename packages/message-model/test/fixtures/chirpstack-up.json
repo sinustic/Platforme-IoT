@@ -1,0 +1,31 @@
+{
+  "deduplicationId": "3f1e9c2a-7b4d-4e8f-9a21-5c6d7e8f9a0b",
+  "time": "2027-01-15T08:00:00.123Z",
+  "deviceInfo": {
+    "tenantId": "52f14cd4-c6f1-4fbd-8f87-4025e1d49242",
+    "applicationId": "0b2a7d6e-3c4f-4a5b-8c9d-1e2f3a4b5c6d",
+    "deviceProfileName": "Sonde froid",
+    "deviceName": "frigo-cs-01",
+    "devEui": "A84041000181C2E1"
+  },
+  "dr": 5,
+  "fCnt": 42,
+  "fPort": 2,
+  "data": "CxkBAgM=",
+  "object": {
+    "temperature": 4.6,
+    "humidity": 61,
+    "door_open": false,
+    "battery": { "voltage": 3.61, "low": false },
+    "history": [1, 2, 3],
+    "status": null
+  },
+  "rxInfo": [
+    { "gatewayId": "ac1f09fffe0b1c2d", "rssi": -87, "snr": 7.5 },
+    { "gatewayId": "ac1f09fffe0b1c2e", "rssi": -112, "snr": -4.25 }
+  ],
+  "txInfo": {
+    "frequency": 868100000,
+    "modulation": { "lora": { "bandwidth": 125000, "spreadingFactor": 7, "codeRate": "CR_4_5" } }
+  }
+}

@@ -1,0 +1,27 @@
+.shell {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 24px;
+}
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #d8dee6;
+  font-size: 14px;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9aa5b1;
+}
+.dot.ok {
+  background: #1f9d55;
+}
+.dot.ko {
+  background: #d64545;
+}

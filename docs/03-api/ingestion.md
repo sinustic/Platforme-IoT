@@ -16,7 +16,7 @@ L'authentification est décrite dans [authentification.md](authentification.md).
 ## `GET /health`
 
 ```json
-{ "status": "ok", "service": "sinusiot-api", "version": "0.3.0", "database": "up" }
+{ "status": "ok", "service": "sinusiot-api", "version": "0.4.0", "database": "up" }
 ```
 
 Route publique (supervision).
@@ -44,14 +44,22 @@ Envoi direct sans serveur réseau : objets cellulaires, passerelles industrielle
 
 ## MQTT
 
-Si `MQTT_URL` est défini, l'API s'abonne (abonnements partagés `$share/sinusiot/…`, QoS 1) à :
+Si `MQTT_URL` est défini, l'API se connecte au broker avec le compte `sinusiot-api` et s'abonne (abonnements partagés `$share/sinusiot/…`, QoS 1) à :
 
 | Topic | Contenu |
 | --- | --- |
 | `application/+/device/+/event/up` | Événements « up » de l'intégration MQTT de ChirpStack (JSON) |
-| `sinusiot/up/{deviceId}` | Envoi direct : même JSON que `POST /ingest/direct`, `deviceId` facultatif |
+| `sinusiot/{slug}/up/{deviceId}` | Envoi direct d'un locataire : même JSON que `POST /ingest/direct`, `deviceId` facultatif |
 
-Sur MQTT, le contrôle d'accès est celui du broker (comptes et ACL Mosquitto, à configurer au jalon 3). Ne pas ouvrir le port 1883 sur Internet sans eux.
+Le broker refuse les connexions anonymes. Un objet ou une passerelle publie avec un compte MQTT de son locataire, créé par un admin (`POST /tenants/:id/mqtt-credentials`, voir [authentification.md](authentification.md)). Ce compte ne peut publier que sous le `slug` de son locataire, et l'API ne stocke que les mesures des objets de ce locataire.
+
+```bash
+mosquitto_pub -h <broker> -u <username> -P <password> \
+  -t sinusiot/mairie-abc/up/nexus-0042 -q 1 \
+  -m '{"measurements":{"water_level":2.85}}'
+```
+
+Traitement : un message QoS 1 n'est acquitté qu'une fois stocké. Si la base est indisponible, l'API réessaie trois fois (0,5 s, 2 s, 5 s) avant d'abandonner le message et de le journaliser. Un message invalide ou refusé n'est pas réessayé. Les doublons (même `id`, par exemple un message redistribué par le broker) ne sont stockés qu'une fois.
 
 ## Format du message normalisé
 

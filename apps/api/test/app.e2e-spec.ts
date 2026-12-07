@@ -42,7 +42,7 @@ describe('API SinusIoT (e2e)', () => {
 
   beforeEach(async () => {
     await prisma.$executeRawUnsafe(
-      'TRUNCATE measurements, uplinks, unknown_devices, devices, device_profiles, projects, api_keys, memberships, users, tenants CASCADE',
+      'TRUNCATE measurements, uplinks, unknown_devices, devices, device_profiles, projects, api_keys, mqtt_credentials, memberships, users, tenants CASCADE',
     );
     await prisma.user.create({
       data: {
@@ -109,7 +109,7 @@ describe('API SinusIoT (e2e)', () => {
       return http.get('/api/v1/health').expect(200).expect({
         status: 'ok',
         service: 'sinusiot-api',
-        version: '0.3.0',
+        version: '0.4.0',
         database: 'up',
       });
     });

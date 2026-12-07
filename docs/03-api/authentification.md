@@ -7,9 +7,10 @@ Base : `/api/v1`. Toutes les routes exigent une identité, sauf `GET /health`, `
 | Qui | Comment | Pour quoi |
 | --- | --- | --- |
 | Une personne | `Authorization: Bearer <jeton>` obtenu par `POST /auth/login` | Interface web, administration |
-| Une machine | `X-API-Key: siot_…` créée par un admin du locataire | Envoi direct de mesures, lecture des données par un système tiers |
+| Une machine | `X-API-Key: siot_…` créée par un admin du locataire | Envoi direct de mesures en HTTP, lecture des données par un système tiers |
+| Un objet ou une passerelle MQTT | Compte MQTT du locataire (nom d'utilisateur et mot de passe du broker) | Envoi direct sur `sinusiot/{slug}/up/{deviceId}` |
 
-Le jeton expire après `JWT_EXPIRES_IN` (12 h par défaut). Une clé API n'est affichée qu'une fois, à sa création : seule son empreinte SHA-256 est stockée.
+Le jeton expire après `JWT_EXPIRES_IN` (12 h par défaut). Une clé API n'est affichée qu'une fois, à sa création : seule son empreinte SHA-256 est stockée. De même, le mot de passe d'un compte MQTT n'est affiché qu'une fois et n'est stocké que par le broker.
 
 ## Rôles
 
@@ -37,8 +38,11 @@ Isolement : sur un locataire où l'on n'a aucun accès, l'API répond `404`, com
 | `POST /tenants/:id/api-keys` | Créer une clé `{ name }` → `{ id, name, prefix, key }` | admin |
 | `GET /tenants/:id/api-keys` | Clés (préfixe, dernière utilisation, révocation), sans la clé | admin |
 | `DELETE /tenants/:id/api-keys/:keyId` | Révoquer une clé | admin |
+| `POST /tenants/:id/mqtt-credentials` | Créer un compte MQTT `{ name }` → `{ id, name, username, password, topic }` | admin |
+| `GET /tenants/:id/mqtt-credentials` | Comptes MQTT, sans mot de passe | admin |
+| `DELETE /tenants/:id/mqtt-credentials/:credentialId` | Révoquer : le compte est supprimé du broker et ses connexions coupées | admin |
 
-Les actions d'administration (membres, clés) exigent un compte : une clé API ne peut pas en créer d'autres.
+Les actions d'administration (membres, clés, comptes MQTT) exigent un compte : une clé API ne peut pas en créer d'autres.
 
 ## Premier compte
 

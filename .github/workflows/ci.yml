@@ -23,8 +23,17 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://sinusiot:sinusiot@localhost:5432/sinusiot_test
+      # Broker de la pile (comptes de deploy/.env.example) pour les tests MQTT de bout en bout.
+      MQTT_TEST_URL: mqtt://localhost:1883
+      MQTT_TEST_API_PASSWORD: change-moi-mqtt-api
+      MQTT_TEST_CHIRPSTACK_PASSWORD: change-moi-mqtt-chirpstack
     steps:
       - uses: actions/checkout@v4
+      - name: Broker MQTT et ses comptes
+        run: |
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/docker-compose.yml up -d mosquitto
+          docker compose -f deploy/docker-compose.yml run --rm mqtt-init
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc

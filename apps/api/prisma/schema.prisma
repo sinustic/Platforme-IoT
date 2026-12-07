@@ -18,11 +18,12 @@ model Tenant {
   name      String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  projects    Project[]
-  profiles    DeviceProfile[]
-  devices     Device[]
-  memberships Membership[]
-  apiKeys     ApiKey[]
+  projects        Project[]
+  profiles        DeviceProfile[]
+  devices         Device[]
+  memberships     Membership[]
+  apiKeys         ApiKey[]
+  mqttCredentials MqttCredential[]
 
   @@map("tenants")
 }
@@ -174,4 +175,20 @@ model ApiKey {
 
   @@index([tenantId])
   @@map("api_keys")
+}
+
+/// Compte MQTT d'un locataire, pour l'envoi direct sur `sinusiot/{slug}/up/{deviceId}`.
+/// Le mot de passe n'est stocké que par le broker (plugin Dynamic Security).
+model MqttCredential {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  name      String
+  username  String    @unique
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("mqtt_credentials")
 }

@@ -1,43 +1,35 @@
-import { useEffect, useState } from 'react'
-import './App.css'
+import { lazy, Suspense } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { Layout } from './components/Layout'
+import { SessionProvider } from './lib/session'
+import { DeviceDetailPage } from './pages/DeviceDetailPage'
+import { DevicesPage } from './pages/DevicesPage'
+import { LoginPage } from './pages/LoginPage'
 
-type ApiState = 'loading' | 'ok' | 'ko'
+// La carte (Leaflet) n'est chargée qu'à la demande.
+const MapPage = lazy(() => import('./pages/MapPage'))
 
-interface Health {
-  status: string
-  version: string
-}
-
-function App() {
-  const [state, setState] = useState<ApiState>('loading')
-  const [health, setHealth] = useState<Health | null>(null)
-
-  useEffect(() => {
-    fetch('/api/v1/health')
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-      .then((body: Health) => {
-        setHealth(body)
-        setState('ok')
-      })
-      .catch(() => setState('ko'))
-  }, [])
-
-  const label = {
-    loading: 'Connexion à l’API…',
-    ok: `API disponible (v${health?.version ?? '?'})`,
-    ko: 'API injoignable',
-  }[state]
-
+export default function App() {
   return (
-    <main className="shell">
-      <h1>SinusIoT</h1>
-      <p>Socle en cours de développement : objets, mesures, alertes et tableaux de bord.</p>
-      <span className="status">
-        <span className={`dot ${state === 'loading' ? '' : state}`} />
-        {label}
-      </span>
-    </main>
+    <BrowserRouter>
+      <SessionProvider fallback={(onLogin) => <LoginPage onLogin={onLogin} />}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<Navigate to="/objets" replace />} />
+            <Route path="objets" element={<DevicesPage />} />
+            <Route path="objets/:id" element={<DeviceDetailPage />} />
+            <Route
+              path="carte"
+              element={
+                <Suspense fallback={<div className="page" aria-busy="true" />}>
+                  <MapPage />
+                </Suspense>
+              }
+            />
+            <Route path="*" element={<Navigate to="/objets" replace />} />
+          </Route>
+        </Routes>
+      </SessionProvider>
+    </BrowserRouter>
   )
 }
-
-export default App

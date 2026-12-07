@@ -1,6 +1,6 @@
 {
   "name": "@sinusiot/api",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "API SinusIoT : objets, ingestion, mesures, alertes",
   "author": "SinusTic",
   "private": true,
@@ -26,7 +26,8 @@
     "prebuild": "prisma generate",
     "pretypecheck": "prisma generate",
     "pretest": "prisma generate",
-    "admin:create": "node dist/cli/create-admin.js"
+    "admin:create": "node dist/cli/create-admin.js",
+    "seed:demo": "node dist/cli/seed-demo.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

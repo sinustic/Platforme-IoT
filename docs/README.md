@@ -3,7 +3,7 @@
 | Dossier | Contenu |
 | --- | --- |
 | [01-definition](01-definition/definition.md) | Vision, périmètre, définitions, rôles, modules |
-| [02-architecture](02-architecture/architecture.md) | Architecture technique et décisions ([adr](02-architecture/adr)) |
+| [02-architecture](02-architecture/architecture.md) | Architecture technique, [interface web](02-architecture/interface-web.md) et décisions ([adr](02-architecture/adr)) |
 | [03-api](03-api/ingestion.md) | API d'ingestion, format de message normalisé, [authentification et rôles](03-api/authentification.md) |
 | [04-exploitation](04-exploitation/demarrage-local.md) | Démarrage local, déploiement |
 | [05-plan](05-plan/plan-developpement.md) | Plan de développement par jalons |

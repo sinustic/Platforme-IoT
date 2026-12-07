@@ -109,7 +109,7 @@ describe('API SinusIoT (e2e)', () => {
       return http.get('/api/v1/health').expect(200).expect({
         status: 'ok',
         service: 'sinusiot-api',
-        version: '0.4.0',
+        version: '0.5.0',
         database: 'up',
       });
     });
@@ -282,6 +282,28 @@ describe('API SinusIoT (e2e)', () => {
         .set(viewer)
         .expect(200);
       expect(dev.body.lastSeenAt).toBe('2027-01-15T08:00:00.123Z');
+
+      // Série agrégée pour les courbes.
+      const series = await http
+        .get(
+          `/api/v1/devices/${deviceId}/measurements/series?name=temperature&from=2027-01-15T00:00:00Z&to=2027-01-16T00:00:00Z`,
+        )
+        .set(viewer)
+        .expect(200);
+      expect(series.body.bucketSeconds).toBe(288);
+      expect(series.body.points).toEqual([
+        {
+          time: '2027-01-15T08:00:00.000Z',
+          avg: 4.6,
+          min: 4.6,
+          max: 4.6,
+          count: 1,
+        },
+      ]);
+      await http
+        .get(`/api/v1/devices/${deviceId}/measurements/series?name=temperature`)
+        .set(viewer)
+        .expect(400);
     });
 
     it('garde un objet ChirpStack inconnu dans la liste à provisionner', async () => {
@@ -400,6 +422,46 @@ describe('API SinusIoT (e2e)', () => {
         .send({ measurements: { t: 1 } })
         .expect(400);
     });
+  });
+
+  it("donne la vue d'ensemble des objets et accepte leur position", async () => {
+    const t = await tenant('alpha');
+    const d = await device(t, 'direct', 'borne-1');
+    await http
+      .patch(`/api/v1/devices/${d}`)
+      .set(root)
+      .send({ latitude: 6.3654, longitude: 2.4183 })
+      .expect(200);
+    await http
+      .patch(`/api/v1/devices/${d}`)
+      .set(root)
+      .send({ latitude: 120 })
+      .expect(400);
+    const key = await apiKey(t);
+    await http
+      .post('/api/v1/ingest/direct')
+      .set({ 'X-API-Key': key['X-API-Key'] })
+      .send({ deviceId: 'borne-1', measurements: { niveau: 2.5, porte: true } })
+      .expect(202);
+
+    const viewer = await member(t, 'v@exemple.test', 'VIEWER');
+    const res = await http
+      .get(`/api/v1/tenants/${t}/devices/overview`)
+      .set(viewer)
+      .expect(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0]).toMatchObject({
+      id: d,
+      latitude: 6.3654,
+      longitude: 2.4183,
+      latest: { niveau: { value: 2.5 }, porte: { value: true } },
+      signal: { protocol: 'http', rssi: null },
+    });
+    const other = await tenant('beta');
+    await http
+      .get(`/api/v1/tenants/${other}/devices/overview`)
+      .set(viewer)
+      .expect(404);
   });
 
   it('valide les entrées des locataires et des objets', async () => {

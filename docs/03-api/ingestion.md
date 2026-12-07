@@ -16,7 +16,7 @@ L'authentification est décrite dans [authentification.md](authentification.md).
 ## `GET /health`
 
 ```json
-{ "status": "ok", "service": "sinusiot-api", "version": "0.4.0", "database": "up" }
+{ "status": "ok", "service": "sinusiot-api", "version": "0.5.0", "database": "up" }
 ```
 
 Route publique (supervision).
@@ -99,12 +99,14 @@ Toutes ces routes exigent un jeton ou une clé API. La colonne « Accès » donn
 | `GET /tenants`, `GET /tenants/:id` | Lister les locataires visibles, consulter (avec le nombre d'objets, de projets et de membres) | lecteur |
 | `POST /tenants/:tenantId/devices` | Enregistrer un objet `{ name, source: "chirpstack" \| "direct", externalId, projectId?, profileId? }` | opérateur |
 | `GET /tenants/:tenantId/devices` | Objets d'un locataire | lecteur |
+| `GET /tenants/:tenantId/devices/overview` | Objets avec leurs dernières valeurs (30 derniers jours) et le signal du dernier message (`rssi`, `snr`, `gateways`, `spreadingFactor`) : liste et carte de l'interface | lecteur |
 | `GET /devices/:id` | Consulter un objet | lecteur |
-| `PATCH /devices/:id` | Renommer ou (dés)activer `{ name?, enabled? }` | opérateur |
+| `PATCH /devices/:id` | Renommer, (dés)activer, placer `{ name?, enabled?, latitude?, longitude? }` (`null` efface la position) | opérateur |
 | `DELETE /devices/:id` | Supprimer | admin |
 | `GET /unknown-devices` | Objets qui ont émis sans être enregistrés | super-admin |
 | `GET /devices/:id/measurements?name=&from=&to=&limit=` | Mesures, les plus récentes d'abord (`limit` ≤ 5000, 500 par défaut) | lecteur |
 | `GET /devices/:id/measurements/latest` | Dernière valeur de chaque grandeur | lecteur |
+| `GET /devices/:id/measurements/series?name=&from=&to=&points=` | Série agrégée d'une grandeur numérique : `avg`, `min`, `max`, `count` par intervalle (TimescaleDB `time_bucket`), environ `points` intervalles (300 par défaut, 1 min minimum) | lecteur |
 
 Les routes des membres et des clés API sont dans [authentification.md](authentification.md).
 

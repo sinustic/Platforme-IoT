@@ -1,4 +1,15 @@
-import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsLatitude,
+  IsLongitude,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  ValidateIf,
+} from 'class-validator';
 
 export const DEVICE_SOURCES = ['chirpstack', 'direct'] as const;
 export type DeviceSource = (typeof DEVICE_SOURCES)[number];
@@ -23,6 +34,17 @@ export class CreateDeviceDto {
   @IsOptional()
   @IsUUID()
   profileId?: string;
+
+  /** Position (WGS 84) ; null pour l'effacer. */
+  @ValidateIf((_o, v) => v !== null)
+  @IsOptional()
+  @IsLatitude()
+  latitude?: number | null;
+
+  @ValidateIf((_o, v) => v !== null)
+  @IsOptional()
+  @IsLongitude()
+  longitude?: number | null;
 }
 
 export class UpdateDeviceDto {
@@ -34,4 +56,15 @@ export class UpdateDeviceDto {
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
+
+  /** Position (WGS 84) ; null pour l'effacer. */
+  @ValidateIf((_o, v) => v !== null)
+  @IsOptional()
+  @IsLatitude()
+  latitude?: number | null;
+
+  @ValidateIf((_o, v) => v !== null)
+  @IsOptional()
+  @IsLongitude()
+  longitude?: number | null;
 }

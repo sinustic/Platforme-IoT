@@ -1,11 +1,20 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import {
   fromChirpstackUplink,
   fromDirectJson,
   InvalidPayloadError,
   type NormalizedMessage,
 } from '@sinusiot/message-model';
-import { MessageStoreService, type StoreResult } from './message-store.service.js';
+import {
+  MessageStoreService,
+  type StoreOptions,
+  type StoreResult,
+} from './message-store.service.js';
 
 export interface IngestResult {
   message: NormalizedMessage;
@@ -27,11 +36,18 @@ export class IngestService {
     return this.accept(() => fromChirpstackUplink(body));
   }
 
-  fromDirect(body: unknown, protocol: 'mqtt' | 'http'): Promise<IngestResult> {
-    return this.accept(() => fromDirectJson(body, protocol));
+  fromDirect(
+    body: unknown,
+    protocol: 'mqtt' | 'http',
+    options: StoreOptions = {},
+  ): Promise<IngestResult> {
+    return this.accept(() => fromDirectJson(body, protocol), options);
   }
 
-  private async accept(convert: () => NormalizedMessage): Promise<IngestResult> {
+  private async accept(
+    convert: () => NormalizedMessage,
+    options: StoreOptions = {},
+  ): Promise<IngestResult> {
     let message: NormalizedMessage;
     try {
       message = convert();
@@ -41,10 +57,17 @@ export class IngestService {
       }
       throw error;
     }
-    const result = await this.store.store(message);
+    const result = await this.store.store(message, options);
     const ref = `${message.device.source}/${message.device.externalId}`;
+    if (!result.stored && result.reason === 'forbidden') {
+      throw new ForbiddenException(
+        `objet ${ref} hors du locataire de cette clé`,
+      );
+    }
     if (result.stored) {
-      this.logger.debug(`${message.id} : ${result.measurements} mesure(s) pour ${ref}`);
+      this.logger.debug(
+        `${message.id} : ${result.measurements} mesure(s) pour ${ref}`,
+      );
     } else {
       this.logger.warn(`${message.id} ignoré (${result.reason}) : ${ref}`);
     }

@@ -4,19 +4,30 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { hashPassword } from './../src/auth/password.js';
 import { configureApp } from './../src/configure-app.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
 const chirpstackUp = JSON.parse(
   readFileSync(
-    new URL('../../../packages/message-model/test/fixtures/chirpstack-up.json', import.meta.url),
+    new URL(
+      '../../../packages/message-model/test/fixtures/chirpstack-up.json',
+      import.meta.url,
+    ),
     'utf8',
   ),
 );
+const CHIRPSTACK = {
+  Authorization: `Bearer ${process.env.INGEST_CHIRPSTACK_TOKEN}`,
+};
+const ADMIN_PASSWORD = 'mot-de-passe-admin-123';
 
 describe('API SinusIoT (e2e)', () => {
   let app: INestApplication<App>;
   let http: ReturnType<typeof request>;
+  let prisma: PrismaService;
+  /** En-têtes du super-administrateur de la plateforme. */
+  let root: Record<string, string>;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -26,129 +37,397 @@ describe('API SinusIoT (e2e)', () => {
     configureApp(app);
     await app.init();
     http = request(app.getHttpServer());
+    prisma = app.get(PrismaService);
   });
 
   beforeEach(async () => {
-    const prisma = app.get(PrismaService);
     await prisma.$executeRawUnsafe(
-      'TRUNCATE measurements, uplinks, unknown_devices, devices, device_profiles, projects, tenants CASCADE',
+      'TRUNCATE measurements, uplinks, unknown_devices, devices, device_profiles, projects, api_keys, memberships, users, tenants CASCADE',
     );
+    await prisma.user.create({
+      data: {
+        email: 'root@exemple.test',
+        name: 'Root',
+        isSuperAdmin: true,
+        passwordHash: await hashPassword(ADMIN_PASSWORD),
+      },
+    });
+    root = await login('root@exemple.test', ADMIN_PASSWORD);
   });
 
   afterAll(async () => {
     await app.close();
   });
 
-  async function tenantWithDevice(source: string, externalId: string) {
-    const tenant = await http
-      .post('/api/v1/tenants')
-      .send({ slug: 'demo', name: 'Démo' })
-      .expect(201);
-    const device = await http
-      .post(`/api/v1/tenants/${tenant.body.id}/devices`)
-      .send({ name: 'Sonde 1', source, externalId })
-      .expect(201);
-    return { tenantId: tenant.body.id as string, deviceId: device.body.id as string };
+  async function login(email: string, password: string) {
+    const res = await http
+      .post('/api/v1/auth/login')
+      .send({ email, password })
+      .expect(200);
+    return { Authorization: `Bearer ${res.body.accessToken}` };
   }
 
-  it('GET /api/v1/health signale la base disponible', () => {
-    return http
-      .get('/api/v1/health')
-      .expect(200)
-      .expect({ status: 'ok', service: 'sinusiot-api', version: '0.2.0', database: 'up' });
-  });
+  async function tenant(slug: string) {
+    const res = await http
+      .post('/api/v1/tenants')
+      .set(root)
+      .send({ slug, name: slug })
+      .expect(201);
+    return res.body.id as string;
+  }
 
-  it('stocke une trame ChirpStack et la relit, sans doublon', async () => {
-    const { deviceId } = await tenantWithDevice('chirpstack', 'A84041000181C2E1');
+  async function device(tenantId: string, source: string, externalId: string) {
+    const res = await http
+      .post(`/api/v1/tenants/${tenantId}/devices`)
+      .set(root)
+      .send({ name: externalId, source, externalId })
+      .expect(201);
+    return res.body.id as string;
+  }
 
-    const first = await http
-      .post('/api/v1/ingest/chirpstack?event=up')
-      .send(chirpstackUp)
-      .expect(202);
-    expect(first.body.result).toEqual({
-      stored: true,
-      deviceId,
-      measurements: 5,
-      duplicate: false,
+  async function member(tenantId: string, email: string, role: string) {
+    await http
+      .post(`/api/v1/tenants/${tenantId}/members`)
+      .set(root)
+      .send({ email, role, name: 'Membre', password: 'mot-de-passe-123' })
+      .expect(201);
+    return login(email, 'mot-de-passe-123');
+  }
+
+  async function apiKey(tenantId: string) {
+    const res = await http
+      .post(`/api/v1/tenants/${tenantId}/api-keys`)
+      .set(root)
+      .send({ name: 'passerelle' })
+      .expect(201);
+    expect(res.body.key).toMatch(/^siot_/);
+    return { 'X-API-Key': res.body.key as string, id: res.body.id as string };
+  }
+
+  describe('santé et connexion', () => {
+    it('GET /api/v1/health reste public', () => {
+      return http.get('/api/v1/health').expect(200).expect({
+        status: 'ok',
+        service: 'sinusiot-api',
+        version: '0.3.0',
+        database: 'up',
+      });
     });
 
-    const again = await http
-      .post('/api/v1/ingest/chirpstack?event=up')
-      .send(chirpstackUp)
-      .expect(202);
-    expect(again.body.result.duplicate).toBe(true);
-
-    const rows = await http
-      .get(`/api/v1/devices/${deviceId}/measurements?name=temperature`)
-      .expect(200);
-    expect(rows.body).toEqual([
-      { time: '2027-01-15T08:00:00.123Z', name: 'temperature', value: 4.6 },
-    ]);
-
-    const latest = await http.get(`/api/v1/devices/${deviceId}/measurements/latest`).expect(200);
-    expect(latest.body.map((r: { name: string }) => r.name).sort()).toEqual([
-      'battery.low',
-      'battery.voltage',
-      'door_open',
-      'humidity',
-      'temperature',
-    ]);
-
-    const device = await http.get(`/api/v1/devices/${deviceId}`).expect(200);
-    expect(device.body.lastSeenAt).toBe('2027-01-15T08:00:00.123Z');
-  });
-
-  it('refuse un objet inconnu et le garde dans la liste à provisionner', async () => {
-    const res = await http
-      .post('/api/v1/ingest/direct')
-      .send({ deviceId: 'nexus-0099', measurements: { t: 1 } })
-      .expect(202);
-    expect(res.body).toMatchObject({
-      accepted: false,
-      result: { stored: false, reason: 'unknown_device' },
+    it('exige une authentification sur les autres routes', async () => {
+      await http.get('/api/v1/tenants').expect(401);
+      await http
+        .get('/api/v1/tenants')
+        .set({ Authorization: 'Bearer faux' })
+        .expect(401);
+      await http
+        .get('/api/v1/tenants')
+        .set({ 'X-API-Key': 'siot_faux' })
+        .expect(401);
     });
-    await http.post('/api/v1/ingest/direct').send({ deviceId: 'nexus-0099', measurements: { t: 2 } });
 
-    const unknown = await http.get('/api/v1/unknown-devices').expect(200);
-    expect(unknown.body).toMatchObject([
-      { source: 'direct', externalId: 'nexus-0099', attempts: 2 },
-    ]);
-
-    // Une fois enregistré, l'objet sort de la liste et ses envois sont stockés.
-    await tenantWithDevice('direct', 'nexus-0099');
-    expect((await http.get('/api/v1/unknown-devices')).body).toEqual([]);
-    const ok = await http
-      .post('/api/v1/ingest/direct')
-      .send({ deviceId: 'nexus-0099', measurements: { water_level: 2.85 } })
-      .expect(202);
-    expect(ok.body.accepted).toBe(true);
+    it('refuse un mauvais mot de passe et décrit le compte connecté', async () => {
+      await http
+        .post('/api/v1/auth/login')
+        .send({ email: 'root@exemple.test', password: 'pas-le-bon-mot' })
+        .expect(401);
+      const t = await tenant('alpha');
+      const viewer = await member(t, 'lecteur@exemple.test', 'VIEWER');
+      const me = await http.get('/api/v1/auth/me').set(viewer).expect(200);
+      expect(me.body).toMatchObject({
+        email: 'lecteur@exemple.test',
+        isSuperAdmin: false,
+        tenants: [{ id: t, slug: 'alpha', role: 'VIEWER' }],
+      });
+      expect(me.body.passwordHash).toBeUndefined();
+    });
   });
 
-  it("n'enregistre plus rien pour un objet désactivé", async () => {
-    const { deviceId } = await tenantWithDevice('direct', 'pompe-1');
-    await http.patch(`/api/v1/devices/${deviceId}`).send({ enabled: false }).expect(200);
-    const res = await http
-      .post('/api/v1/ingest/direct')
-      .send({ deviceId: 'pompe-1', measurements: { debit: 3 } })
-      .expect(202);
-    expect(res.body.result).toEqual({ stored: false, reason: 'device_disabled' });
+  describe('isolement des locataires et rôles', () => {
+    it("un membre ne voit que son locataire et rien de l'autre", async () => {
+      const a = await tenant('alpha');
+      const b = await tenant('beta');
+      const deviceB = await device(b, 'direct', 'b-1');
+      const userA = await member(a, 'a@exemple.test', 'ADMIN');
+
+      const list = await http.get('/api/v1/tenants').set(userA).expect(200);
+      expect(list.body.map((t: { id: string }) => t.id)).toEqual([a]);
+      await http.get(`/api/v1/tenants/${b}`).set(userA).expect(404);
+      await http.get(`/api/v1/tenants/${b}/devices`).set(userA).expect(404);
+      await http.get(`/api/v1/devices/${deviceB}`).set(userA).expect(404);
+      await http
+        .get(`/api/v1/devices/${deviceB}/measurements/latest`)
+        .set(userA)
+        .expect(404);
+      await http
+        .patch(`/api/v1/devices/${deviceB}`)
+        .set(userA)
+        .send({ enabled: false })
+        .expect(404);
+      await http
+        .post('/api/v1/tenants')
+        .set(userA)
+        .send({ slug: 'gamma', name: 'Gamma' })
+        .expect(403);
+      await http.get('/api/v1/unknown-devices').set(userA).expect(403);
+    });
+
+    it('applique les rôles VIEWER < OPERATOR < ADMIN', async () => {
+      const t = await tenant('alpha');
+      const d = await device(t, 'direct', 'capteur-1');
+      const viewer = await member(t, 'v@exemple.test', 'VIEWER');
+      const operator = await member(t, 'o@exemple.test', 'OPERATOR');
+
+      await http.get(`/api/v1/tenants/${t}/devices`).set(viewer).expect(200);
+      await http
+        .post(`/api/v1/tenants/${t}/devices`)
+        .set(viewer)
+        .send({ name: 'x', source: 'direct', externalId: 'x' })
+        .expect(403);
+      await http
+        .post(`/api/v1/tenants/${t}/devices`)
+        .set(operator)
+        .send({ name: 'y', source: 'direct', externalId: 'y' })
+        .expect(201);
+      await http
+        .patch(`/api/v1/devices/${d}`)
+        .set(operator)
+        .send({ name: 'Renommé' })
+        .expect(200);
+      await http.delete(`/api/v1/devices/${d}`).set(operator).expect(403);
+      await http.get(`/api/v1/tenants/${t}/members`).set(operator).expect(403);
+      await http.delete(`/api/v1/devices/${d}`).set(root).expect(204);
+    });
+
+    it('un administrateur de locataire gère membres et clés, pas plus', async () => {
+      const t = await tenant('alpha');
+      const admin = await member(t, 'admin@exemple.test', 'ADMIN');
+      const added = await http
+        .post(`/api/v1/tenants/${t}/members`)
+        .set(admin)
+        .send({
+          email: 'nouveau@exemple.test',
+          role: 'OPERATOR',
+          name: 'Nouveau',
+          password: 'mot-de-passe-456',
+        })
+        .expect(201);
+      const members = await http
+        .get(`/api/v1/tenants/${t}/members`)
+        .set(admin)
+        .expect(200);
+      expect(
+        members.body.map((m: { email: string }) => m.email).sort(),
+      ).toEqual(['admin@exemple.test', 'nouveau@exemple.test']);
+      await http
+        .delete(`/api/v1/tenants/${t}/members/${added.body.userId}`)
+        .set(admin)
+        .expect(204);
+      await http
+        .post(`/api/v1/tenants/${t}/api-keys`)
+        .set(admin)
+        .send({ name: 'cle' })
+        .expect(201);
+    });
+  });
+
+  describe('ingestion', () => {
+    it('stocke une trame ChirpStack (jeton requis) et la relit, sans doublon', async () => {
+      const t = await tenant('alpha');
+      const deviceId = await device(t, 'chirpstack', 'A84041000181C2E1');
+
+      await http
+        .post('/api/v1/ingest/chirpstack?event=up')
+        .send(chirpstackUp)
+        .expect(401);
+      const first = await http
+        .post('/api/v1/ingest/chirpstack?event=up')
+        .set(CHIRPSTACK)
+        .send(chirpstackUp)
+        .expect(202);
+      expect(first.body.result).toEqual({
+        stored: true,
+        deviceId,
+        measurements: 5,
+        duplicate: false,
+      });
+      const again = await http
+        .post('/api/v1/ingest/chirpstack?event=up')
+        .set(CHIRPSTACK)
+        .send(chirpstackUp)
+        .expect(202);
+      expect(again.body.result.duplicate).toBe(true);
+
+      const viewer = await member(t, 'v@exemple.test', 'VIEWER');
+      const rows = await http
+        .get(`/api/v1/devices/${deviceId}/measurements?name=temperature`)
+        .set(viewer)
+        .expect(200);
+      expect(rows.body).toEqual([
+        { time: '2027-01-15T08:00:00.123Z', name: 'temperature', value: 4.6 },
+      ]);
+      const latest = await http
+        .get(`/api/v1/devices/${deviceId}/measurements/latest`)
+        .set(viewer)
+        .expect(200);
+      expect(latest.body.map((r: { name: string }) => r.name).sort()).toEqual([
+        'battery.low',
+        'battery.voltage',
+        'door_open',
+        'humidity',
+        'temperature',
+      ]);
+      const dev = await http
+        .get(`/api/v1/devices/${deviceId}`)
+        .set(viewer)
+        .expect(200);
+      expect(dev.body.lastSeenAt).toBe('2027-01-15T08:00:00.123Z');
+    });
+
+    it('garde un objet ChirpStack inconnu dans la liste à provisionner', async () => {
+      const unknownUp = {
+        ...chirpstackUp,
+        deviceInfo: { ...chirpstackUp.deviceInfo, devEui: 'a840410001810099' },
+      };
+      for (let i = 0; i < 2; i++) {
+        const res = await http
+          .post('/api/v1/ingest/chirpstack?event=up')
+          .set(CHIRPSTACK)
+          .send(unknownUp)
+          .expect(202);
+        expect(res.body.result).toEqual({
+          stored: false,
+          reason: 'unknown_device',
+        });
+      }
+      const unknown = await http
+        .get('/api/v1/unknown-devices')
+        .set(root)
+        .expect(200);
+      expect(unknown.body).toMatchObject([
+        { source: 'chirpstack', externalId: 'a840410001810099', attempts: 2 },
+      ]);
+
+      const t = await tenant('alpha');
+      await device(t, 'chirpstack', 'A840410001810099');
+      expect(
+        (await http.get('/api/v1/unknown-devices').set(root)).body,
+      ).toEqual([]);
+    });
+
+    it("l'envoi direct exige la clé API du locataire de l'objet", async () => {
+      const a = await tenant('alpha');
+      const b = await tenant('beta');
+      await device(a, 'direct', 'pompe-a');
+      await device(b, 'direct', 'pompe-b');
+      const keyA = await apiKey(a);
+      const body = { deviceId: 'pompe-a', measurements: { debit: 3 } };
+
+      await http.post('/api/v1/ingest/direct').send(body).expect(401);
+      await http.post('/api/v1/ingest/direct').set(root).send(body).expect(403);
+      const ok = await http
+        .post('/api/v1/ingest/direct')
+        .set({ 'X-API-Key': keyA['X-API-Key'] })
+        .send(body)
+        .expect(202);
+      expect(ok.body.accepted).toBe(true);
+
+      // Objet d'un autre locataire, ou inconnu : même refus, rien n'est révélé.
+      await http
+        .post('/api/v1/ingest/direct')
+        .set({ 'X-API-Key': keyA['X-API-Key'] })
+        .send({ deviceId: 'pompe-b', measurements: { debit: 1 } })
+        .expect(403);
+      await http
+        .post('/api/v1/ingest/direct')
+        .set({ 'X-API-Key': keyA['X-API-Key'] })
+        .send({ deviceId: 'inexistant', measurements: { debit: 1 } })
+        .expect(403);
+
+      // La clé lit les données de son locataire, mais ne gère rien.
+      await http
+        .get(`/api/v1/tenants/${a}/devices`)
+        .set({ 'X-API-Key': keyA['X-API-Key'] })
+        .expect(200);
+      await http
+        .get(`/api/v1/tenants/${b}/devices`)
+        .set({ 'X-API-Key': keyA['X-API-Key'] })
+        .expect(404);
+      await http
+        .post(`/api/v1/tenants/${a}/devices`)
+        .set({ 'X-API-Key': keyA['X-API-Key'] })
+        .send({ name: 'x', source: 'direct', externalId: 'x' })
+        .expect(403);
+
+      // Révoquée, elle ne passe plus.
+      await http
+        .delete(`/api/v1/tenants/${a}/api-keys/${keyA.id}`)
+        .set(root)
+        .expect(204);
+      await http
+        .post('/api/v1/ingest/direct')
+        .set({ 'X-API-Key': keyA['X-API-Key'] })
+        .send(body)
+        .expect(401);
+    });
+
+    it("n'enregistre plus rien pour un objet désactivé", async () => {
+      const t = await tenant('alpha');
+      const d = await device(t, 'direct', 'pompe-1');
+      const key = await apiKey(t);
+      await http
+        .patch(`/api/v1/devices/${d}`)
+        .set(root)
+        .send({ enabled: false })
+        .expect(200);
+      const res = await http
+        .post('/api/v1/ingest/direct')
+        .set({ 'X-API-Key': key['X-API-Key'] })
+        .send({ deviceId: 'pompe-1', measurements: { debit: 3 } })
+        .expect(202);
+      expect(res.body.result).toEqual({
+        stored: false,
+        reason: 'device_disabled',
+      });
+    });
+
+    it('répond 400 sur une charge invalide', async () => {
+      const t = await tenant('alpha');
+      const key = await apiKey(t);
+      await http
+        .post('/api/v1/ingest/direct')
+        .set({ 'X-API-Key': key['X-API-Key'] })
+        .send({ measurements: { t: 1 } })
+        .expect(400);
+    });
   });
 
   it('valide les entrées des locataires et des objets', async () => {
-    await http.post('/api/v1/tenants').send({ slug: 'Pas Bon', name: 'x' }).expect(400);
-    const { tenantId } = await tenantWithDevice('chirpstack', 'a84041000181c2e2');
     await http
-      .post(`/api/v1/tenants/${tenantId}/devices`)
-      .send({ name: 'Doublon', source: 'chirpstack', externalId: 'A84041000181C2E2' })
+      .post('/api/v1/tenants')
+      .set(root)
+      .send({ slug: 'Pas Bon', name: 'x' })
+      .expect(400);
+    const t = await tenant('demo');
+    await device(t, 'chirpstack', 'a84041000181c2e2');
+    await http
+      .post(`/api/v1/tenants/${t}/devices`)
+      .set(root)
+      .send({
+        name: 'Doublon',
+        source: 'chirpstack',
+        externalId: 'A84041000181C2E2',
+      })
       .expect(409);
     await http
-      .post(`/api/v1/tenants/${tenantId}/devices`)
+      .post(`/api/v1/tenants/${t}/devices`)
+      .set(root)
       .send({ name: 'X', source: 'sigfox', externalId: 'abc' })
       .expect(400);
-    await http.post('/api/v1/tenants').send({ slug: 'demo', name: 'Encore' }).expect(409);
-  });
-
-  it('répond 400 sur une charge invalide', () => {
-    return http.post('/api/v1/ingest/direct').send({ measurements: { t: 1 } }).expect(400);
+    await http
+      .post('/api/v1/tenants')
+      .set(root)
+      .send({ slug: 'demo', name: 'Encore' })
+      .expect(409);
   });
 });

@@ -8,7 +8,7 @@ SinusIoT est la plateforme IoT multi-protocoles de [SinusTic](https://sinustic.c
 
 | Dossier | Contenu |
 | --- | --- |
-| `apps/api` | API NestJS + Prisma : ingestion HTTP et MQTT, locataires, objets, mesures |
+| `apps/api` | API NestJS + Prisma : ingestion HTTP et MQTT, comptes et rôles, clés API, locataires, objets, mesures |
 | `apps/web` | Interface React (Vite) : tableaux de bord, administration |
 | `packages/message-model` | Format de message normalisé et connecteurs d'entrée (ChirpStack, JSON direct) |
 | `deploy` | Pile Docker : PostgreSQL/TimescaleDB, Mosquitto, Redis, ChirpStack v4 |

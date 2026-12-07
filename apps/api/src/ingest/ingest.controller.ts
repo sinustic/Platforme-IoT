@@ -1,4 +1,15 @@
-import { Body, Controller, HttpCode, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  HttpCode,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ChirpstackTokenGuard } from '../auth/chirpstack-token.guard.js';
+import { CurrentPrincipal, Public } from '../auth/decorators.js';
+import type { Principal } from '../auth/principal.js';
 import { IngestService } from './ingest.service.js';
 
 @Controller('ingest')
@@ -6,12 +17,17 @@ export class IngestController {
   constructor(private readonly ingest: IngestService) {}
 
   /**
-   * Intégration HTTP de ChirpStack v4 (encodage JSON).
+   * Intégration HTTP de ChirpStack v4 (encodage JSON), protégée par jeton partagé.
    * ChirpStack ajoute `?event=up|join|status|...` ; seuls les « up » portent des mesures.
    */
+  @Public()
+  @UseGuards(ChirpstackTokenGuard)
   @Post('chirpstack')
   @HttpCode(202)
-  async chirpstack(@Query('event') event: string | undefined, @Body() body: unknown) {
+  async chirpstack(
+    @Query('event') event: string | undefined,
+    @Body() body: unknown,
+  ) {
     if (event && event !== 'up') {
       return { accepted: false, reason: `événement ${event} ignoré` };
     }
@@ -19,11 +35,21 @@ export class IngestController {
     return { accepted: result.stored, result, message };
   }
 
-  /** Envoi direct en JSON : objets cellulaires, passerelles industrielles, scripts. */
+  /**
+   * Envoi direct en JSON (objets cellulaires, passerelles industrielles, scripts),
+   * avec la clé API du locataire de l'objet (`X-API-Key`).
+   */
   @Post('direct')
   @HttpCode(202)
-  async direct(@Body() body: unknown) {
-    const { message, result } = await this.ingest.fromDirect(body, 'http');
+  async direct(@CurrentPrincipal() p: Principal, @Body() body: unknown) {
+    if (p.kind !== 'apiKey') {
+      throw new ForbiddenException(
+        'envoi direct : utiliser une clé API (X-API-Key)',
+      );
+    }
+    const { message, result } = await this.ingest.fromDirect(body, 'http', {
+      tenantId: p.tenantId,
+    });
     return { accepted: result.stored, result, message };
   }
 }

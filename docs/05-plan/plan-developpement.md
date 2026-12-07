@@ -8,7 +8,7 @@ Chaque jalon se termine par une pull request relue, CI verte, avec sa documentat
 | --- | --- | --- |
 | 0. Socle ✅ | Monorepo, message normalisé, connecteurs ChirpStack et JSON direct, pile Docker, CI | Fusionné (PR 1) |
 | 1. Persistance ✅ | Schéma PostgreSQL : locataires, projets, profils d'objets, objets, mesures (hypertable TimescaleDB). L'ingestion rattache le message à son objet et stocke les mesures. API de base sur les locataires, objets et mesures | Une trame ChirpStack ou un envoi direct crée des lignes de mesures lisibles par l'API ; un objet inconnu est refusé et compté |
-| 2. Authentification et rôles | Comptes, connexion (JWT), rôles (super-admin, admin, opérateur, lecteur), clés API par locataire, isolement des données par locataire | Un utilisateur ne voit que les données de son locataire ; tests d'isolement |
+| 2. Authentification et rôles ✅ | Comptes, connexion (JWT), rôles (super-admin, admin, opérateur, lecteur), clés API par locataire, isolement des données par locataire | Un utilisateur ne voit que les données de son locataire ; tests d'isolement |
 | 3. Ingestion MQTT (abonnement fait) | Abonnement aux événements ChirpStack sur MQTT (`application/+/device/+/event/up`), envoi direct en MQTT, élimination des doublons, file de traitement | Une passerelle réelle remonte des mesures sans intégration HTTP à configurer |
 | 4. Interface web | Connexion, liste des objets et état (dernière mesure, batterie, signal), courbes par mesure, carte des objets | Un locataire suit ses objets depuis le navigateur |
 | 5. Alertes | Règles de seuil et d'objet muet, notifications SMS et e-mail, acquittement, historique | Une alerte SMS part en moins de 60 s après la mesure |

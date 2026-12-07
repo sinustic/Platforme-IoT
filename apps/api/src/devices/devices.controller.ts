@@ -9,45 +9,70 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { AccessService } from '../auth/access.service.js';
+import { CurrentPrincipal } from '../auth/decorators.js';
+import type { Principal } from '../auth/principal.js';
 import { CreateDeviceDto, UpdateDeviceDto } from './device.dto.js';
 import { DevicesService } from './devices.service.js';
 
 @Controller()
 export class DevicesController {
-  constructor(private readonly devices: DevicesService) {}
+  constructor(
+    private readonly devices: DevicesService,
+    private readonly access: AccessService,
+  ) {}
 
   @Post('tenants/:tenantId/devices')
   create(
+    @CurrentPrincipal() p: Principal,
     @Param('tenantId', ParseUUIDPipe) tenantId: string,
     @Body() dto: CreateDeviceDto,
   ) {
+    this.access.assertTenant(p, tenantId, 'OPERATOR');
     return this.devices.create(tenantId, dto);
   }
 
   @Get('tenants/:tenantId/devices')
-  list(@Param('tenantId', ParseUUIDPipe) tenantId: string) {
+  list(
+    @CurrentPrincipal() p: Principal,
+    @Param('tenantId', ParseUUIDPipe) tenantId: string,
+  ) {
+    this.access.assertTenant(p, tenantId, 'VIEWER');
     return this.devices.listForTenant(tenantId);
   }
 
-  /** Objets qui ont émis sans être enregistrés : à provisionner. */
+  /** Objets qui ont émis sans être enregistrés : à provisionner (opérateurs plateforme). */
   @Get('unknown-devices')
-  unknown() {
+  unknown(@CurrentPrincipal() p: Principal) {
+    this.access.assertSuperAdmin(p);
     return this.devices.listUnknown();
   }
 
   @Get('devices/:id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.devices.get(id);
+  get(
+    @CurrentPrincipal() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.access.assertDevice(p, id, 'VIEWER');
   }
 
   @Patch('devices/:id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateDeviceDto) {
+  async update(
+    @CurrentPrincipal() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateDeviceDto,
+  ) {
+    await this.access.assertDevice(p, id, 'OPERATOR');
     return this.devices.update(id, dto);
   }
 
   @Delete('devices/:id')
   @HttpCode(204)
-  remove(@Param('id', ParseUUIDPipe) id: string) {
+  async remove(
+    @CurrentPrincipal() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.access.assertDevice(p, id, 'ADMIN');
     return this.devices.remove(id);
   }
 }

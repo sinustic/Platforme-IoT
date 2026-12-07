@@ -21,12 +21,14 @@ describe('IngestService', () => {
     expect(message.device).toEqual({ source: 'direct', externalId: 'x1' });
     expect(message.transport).toEqual({ protocol: 'mqtt' });
     expect(result.stored).toBe(true);
-    expect(store.store).toHaveBeenCalledWith(message);
+    expect(store.store).toHaveBeenCalledWith(message, {});
   });
 
   it('transforme une charge invalide en 400 sans rien stocker', async () => {
     vi.mocked(store.store).mockClear();
-    await expect(service.fromChirpstack({})).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.fromChirpstack({})).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     expect(store.store).not.toHaveBeenCalled();
   });
 });

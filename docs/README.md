@@ -1,0 +1,10 @@
+# Documentation SinusIoT
+
+| Dossier | Contenu |
+| --- | --- |
+| [01-definition](01-definition/definition.md) | Vision, périmètre, définitions, rôles, modules |
+| [02-architecture](02-architecture/architecture.md) | Architecture technique et décisions ([adr](02-architecture/adr)) |
+| [03-api](03-api/ingestion.md) | API d'ingestion et format de message normalisé |
+| [04-exploitation](04-exploitation/demarrage-local.md) | Démarrage local, déploiement |
+
+Les documents institutionnels et les versions validées à partager hors équipe technique sont rangés sur le Drive de SinusTic. Ce dossier porte la documentation technique vivante, versionnée avec le code.

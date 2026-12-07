@@ -1,12 +1,28 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { PrismaService } from '../prisma/prisma.service.js';
 
-export const API_VERSION = '0.1.0';
+export const API_VERSION = '0.2.0';
 
-/** État de l'API, utilisé par l'interface web et la supervision. */
+/** État de l'API et de la base, utilisé par l'interface web et la supervision. */
 @Controller('health')
 export class HealthController {
+  constructor(private readonly prisma: PrismaService) {}
+
   @Get()
-  show() {
-    return { status: 'ok', service: 'sinusiot-api', version: API_VERSION };
+  async show(@Res({ passthrough: true }) res: Response) {
+    let database: 'up' | 'down' = 'up';
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+    } catch {
+      database = 'down';
+      res.status(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    return {
+      status: database === 'up' ? 'ok' : 'degraded',
+      service: 'sinusiot-api',
+      version: API_VERSION,
+      database,
+    };
   }
 }

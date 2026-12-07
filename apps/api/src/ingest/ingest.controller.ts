@@ -11,19 +11,19 @@ export class IngestController {
    */
   @Post('chirpstack')
   @HttpCode(202)
-  chirpstack(@Query('event') event: string | undefined, @Body() body: unknown) {
+  async chirpstack(@Query('event') event: string | undefined, @Body() body: unknown) {
     if (event && event !== 'up') {
       return { accepted: false, reason: `événement ${event} ignoré` };
     }
-    const message = this.ingest.fromChirpstack(body);
-    return { accepted: true, message };
+    const { message, result } = await this.ingest.fromChirpstack(body);
+    return { accepted: result.stored, result, message };
   }
 
   /** Envoi direct en JSON : objets cellulaires, passerelles industrielles, scripts. */
   @Post('direct')
   @HttpCode(202)
-  direct(@Body() body: unknown) {
-    const message = this.ingest.fromDirect(body, 'http');
-    return { accepted: true, message };
+  async direct(@Body() body: unknown) {
+    const { message, result } = await this.ingest.fromDirect(body, 'http');
+    return { accepted: result.stored, result, message };
   }
 }

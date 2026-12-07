@@ -1,0 +1,120 @@
+// Schéma SinusIoT. Les tables de séries temporelles (measurements, uplinks)
+// sont converties en hypertables TimescaleDB dans la migration SQL.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Organisation cliente avec son espace isolé.
+model Tenant {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @unique
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  projects Project[]
+  profiles DeviceProfile[]
+  devices  Device[]
+
+  @@map("tenants")
+}
+
+/// Regroupement d'objets d'un locataire autour d'un usage.
+model Project {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  devices Device[]
+
+  @@unique([tenantId, name])
+  @@map("projects")
+}
+
+/// Modèle partagé par plusieurs objets : grandeurs attendues, unités, seuils par défaut.
+model DeviceProfile {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// Nul pour un profil commun à tous les locataires.
+  tenantId  String?  @map("tenant_id") @db.Uuid
+  name      String
+  /// Liste de { name, unit?, label? } décrivant les mesures.
+  fields    Json     @default("[]")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant  Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  devices Device[]
+
+  @@map("device_profiles")
+}
+
+/// Objet connecté, quel que soit son protocole.
+model Device {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  projectId  String?   @map("project_id") @db.Uuid
+  profileId  String?   @map("profile_id") @db.Uuid
+  name       String
+  /// Connecteur source (chirpstack, direct…) et identifiant chez la source (DevEUI, IMEI…).
+  source     String
+  externalId String    @map("external_id")
+  enabled    Boolean   @default(true)
+  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  profile DeviceProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+
+  @@unique([source, externalId])
+  @@index([tenantId])
+  @@map("devices")
+}
+
+/// Valeur datée d'une grandeur d'un objet (hypertable TimescaleDB).
+model Measurement {
+  time      DateTime @db.Timestamptz(3)
+  deviceId  String   @map("device_id") @db.Uuid
+  name      String
+  valueNum  Float?   @map("value_num")
+  valueText String?  @map("value_text")
+  valueBool Boolean? @map("value_bool")
+
+  @@id([deviceId, name, time])
+  @@index([deviceId, time(sort: Desc)])
+  @@map("measurements")
+}
+
+/// Trace de chaque message reçu : métadonnées de transport et charge brute (hypertable TimescaleDB).
+model Uplink {
+  time       DateTime @db.Timestamptz(3)
+  messageId  String   @map("message_id")
+  deviceId   String   @map("device_id") @db.Uuid
+  receivedAt DateTime @map("received_at") @db.Timestamptz(3)
+  protocol   String
+  transport  Json
+  rawPayload String?  @map("raw_payload")
+
+  @@id([messageId, time])
+  @@index([deviceId, time(sort: Desc)])
+  @@map("uplinks")
+}
+
+/// Objets inconnus qui ont tenté d'émettre : aide au provisionnement.
+model UnknownDevice {
+  source      String
+  externalId  String   @map("external_id")
+  attempts    Int      @default(1)
+  firstSeenAt DateTime @default(now()) @map("first_seen_at") @db.Timestamptz(3)
+  lastSeenAt  DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+
+  @@id([source, externalId])
+  @@map("unknown_devices")
+}

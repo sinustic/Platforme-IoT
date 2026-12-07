@@ -3,11 +3,18 @@ import { Link, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { StateBadge } from '../components/DeviceBits'
 import { SeriesChart } from '../components/SeriesChart'
+import { AlertList } from './AlertsPage'
 import { api } from '../lib/api'
 import { deviceState } from '../lib/device-state'
-import { formatAgo, formatDateTime, formatNumber, formatValue, measurementLabel } from '../lib/format'
+import {
+  formatAgo,
+  formatDateTime,
+  formatNumber,
+  formatValue,
+  measurementLabel,
+} from '../lib/format'
 import { canAct, useSession } from '../lib/session'
-import type { Device, LatestValue, Series } from '../lib/types'
+import type { Alert, Device, LatestValue, Series } from '../lib/types'
 
 const RANGES = [
   { key: '24h', label: '24 heures', ms: 86400_000 },
@@ -20,7 +27,10 @@ const SOURCE_LABEL: Record<string, string> = { chirpstack: 'LoRaWAN', direct: 'E
 export function DeviceDetailPage() {
   const { id } = useParams()
   const { role } = useSession()
-  const device = useQuery({ queryKey: ['device', id], queryFn: () => api<Device>(`/devices/${id}`) })
+  const device = useQuery({
+    queryKey: ['device', id],
+    queryFn: () => api<Device>(`/devices/${id}`),
+  })
   const latest = useQuery({
     queryKey: ['latest', id],
     queryFn: () => api<LatestValue[]>(`/devices/${id}/measurements/latest`),
@@ -69,6 +79,8 @@ export function DeviceDetailPage() {
           </span>
         </div>
       </header>
+
+      <DeviceAlerts tenantId={d.tenantId} deviceId={d.id} />
 
       <section aria-labelledby="latest-title">
         <h2 id="latest-title">Dernières valeurs</h2>
@@ -140,7 +152,12 @@ function MeasureHistory({
           </label>
           <div className="segmented" role="group" aria-label="Période">
             {RANGES.map((r) => (
-              <button key={r.key} type="button" aria-pressed={range === r.key} onClick={() => setRange(r.key)}>
+              <button
+                key={r.key}
+                type="button"
+                aria-pressed={range === r.key}
+                onClick={() => setRange(r.key)}
+              >
                 {r.label}
               </button>
             ))}
@@ -156,8 +173,8 @@ function MeasureHistory({
             label={measurementLabel(name)}
           />
           <p className="muted small">
-            Moyenne par tranche de {bucketLabel(series.data.bucketSeconds)}, avec l’écart entre minimum
-            et maximum.{' '}
+            Moyenne par tranche de {bucketLabel(series.data.bucketSeconds)}, avec l’écart entre
+            minimum et maximum.{' '}
             <button type="button" className="link" onClick={() => setShowTable((v) => !v)}>
               {showTable ? 'Masquer les valeurs' : 'Voir les valeurs'}
             </button>
@@ -231,22 +248,52 @@ function PositionForm({ device }: { device: Device }) {
       <form className="panel position" onSubmit={submit}>
         <label>
           Latitude
-          <input name="latitude" inputMode="decimal" defaultValue={device.latitude ?? ''} placeholder="6,3654" />
+          <input
+            name="latitude"
+            inputMode="decimal"
+            defaultValue={device.latitude ?? ''}
+            placeholder="6,3654"
+          />
         </label>
         <label>
           Longitude
-          <input name="longitude" inputMode="decimal" defaultValue={device.longitude ?? ''} placeholder="2,4183" />
+          <input
+            name="longitude"
+            inputMode="decimal"
+            defaultValue={device.longitude ?? ''}
+            placeholder="2,4183"
+          />
         </label>
         <button className="button button-quiet" type="submit" disabled={save.isPending}>
           Enregistrer la position
         </button>
-        {save.isSuccess && <p className="small" role="status">Position enregistrée.</p>}
+        {save.isSuccess && (
+          <p className="small" role="status">
+            Position enregistrée.
+          </p>
+        )}
         {save.isError && (
           <p className="form-error" role="alert">
             {save.error.message}
           </p>
         )}
       </form>
+    </section>
+  )
+}
+
+/** Alertes en cours sur l'objet ; rien n'est affiché s'il n'y en a pas. */
+function DeviceAlerts({ tenantId, deviceId }: { tenantId: string; deviceId: string }) {
+  const query = useQuery({
+    queryKey: ['alerts', tenantId, 'device', deviceId],
+    queryFn: () => api<Alert[]>(`/tenants/${tenantId}/alerts?status=active&deviceId=${deviceId}`),
+    refetchInterval: 30_000,
+  })
+  if (!query.data?.length) return null
+  return (
+    <section aria-labelledby="device-alerts-title">
+      <h2 id="device-alerts-title">Alertes en cours</h2>
+      <AlertList query={query} empty="" />
     </section>
   )
 }

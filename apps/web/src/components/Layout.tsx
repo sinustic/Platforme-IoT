@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
+import { useActiveAlerts } from '../lib/queries'
 import { useSession } from '../lib/session'
 import { Wordmark } from './Wordmark'
 
@@ -24,6 +25,10 @@ export function Layout() {
         )}
         <nav className="rail-nav" aria-label="Navigation principale">
           <NavLink to="/objets">Objets</NavLink>
+          <NavLink to="/alertes">
+            Alertes
+            {tenant && <AlertCount tenantId={tenant.id} />}
+          </NavLink>
           <NavLink to="/carte">Carte</NavLink>
         </nav>
         <div className="rail-user">
@@ -47,5 +52,18 @@ export function Layout() {
         )}
       </main>
     </div>
+  )
+}
+
+/** Nombre d'alertes à traiter, à côté du lien. */
+function AlertCount({ tenantId }: { tenantId: string }) {
+  const alerts = useActiveAlerts(tenantId)
+  const open = alerts.data?.filter((a) => a.status === 'OPEN').length ?? 0
+  if (!open) return null
+  return (
+    <span className="nav-count">
+      {open}
+      <span className="visually-hidden"> à traiter</span>
+    </span>
   )
 }

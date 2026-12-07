@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
+import { AlertsPage } from './pages/AlertsPage'
 import { SessionProvider } from './lib/session'
 import { DeviceDetailPage } from './pages/DeviceDetailPage'
 import { DevicesPage } from './pages/DevicesPage'
@@ -18,6 +19,7 @@ export default function App() {
             <Route index element={<Navigate to="/objets" replace />} />
             <Route path="objets" element={<DevicesPage />} />
             <Route path="objets/:id" element={<DeviceDetailPage />} />
+            <Route path="alertes" element={<AlertsPage />} />
             <Route
               path="carte"
               element={

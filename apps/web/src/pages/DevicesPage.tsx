@@ -27,7 +27,11 @@ export function DevicesPage() {
 
   const now = overview.dataUpdatedAt
   const rows = useMemo(() => {
-    return (overview.data ?? []).map((d) => ({ device: d, state: deviceState(d, now), fresh: freshness(d, now) }))
+    return (overview.data ?? []).map((d) => ({
+      device: d,
+      state: deviceState(d, now),
+      fresh: freshness(d, now),
+    }))
   }, [overview.data, now])
 
   const counts = useMemo(() => {
@@ -68,7 +72,8 @@ export function DevicesPage() {
               onClick={() => setFilter(f)}
               disabled={f !== 'all' && !counts[f]}
             >
-              {f === 'all' ? 'Tous' : STATE_LABEL[f]} <span className="count">{counts[f] ?? 0}</span>
+              {f === 'all' ? 'Tous' : STATE_LABEL[f]}{' '}
+              <span className="count">{counts[f] ?? 0}</span>
             </button>
           ))}
         </div>

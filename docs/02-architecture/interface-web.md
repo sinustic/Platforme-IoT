@@ -8,7 +8,8 @@ Application React 19 + Vite (`apps/web`), en TypeScript, servie sous `/` et qui 
 | --- | --- |
 | (sans session) | Connexion par e-mail et mot de passe |
 | `/objets` | Objets de l'espace : état, fraîcheur du dernier message, batterie, signal, dernières valeurs ; filtres par état et recherche ; ajout d'un objet (opérateur) |
-| `/objets/:id` | Fiche : dernières valeurs, courbe d'une mesure sur 24 h, 7 j ou 30 j (moyenne et écart min–max, valeurs en tableau), position (opérateur) |
+| `/objets/:id` | Fiche : alertes en cours, dernières valeurs, courbe d'une mesure sur 24 h, 7 j ou 30 j (moyenne et écart min–max, valeurs en tableau), position (opérateur) |
+| `/alertes` | Alertes en cours (avec « Prendre en charge »), alertes terminées, règles (création, activation, suppression). Le nombre d'alertes à traiter s'affiche dans le bandeau |
 | `/carte` | Objets placés sur une carte OpenStreetMap, colorés par état |
 
 Un utilisateur rattaché à plusieurs espaces (ou un super-admin) change d'espace depuis le bandeau.

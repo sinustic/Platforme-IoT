@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { NormalizedMessage } from '@sinusiot/message-model';
+import { AlertsService } from '../alerts/alerts.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   toStoredValue,
@@ -25,7 +26,12 @@ export interface StoreOptions {
  */
 @Injectable()
 export class MessageStoreService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(MessageStoreService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alerts: AlertsService,
+  ) {}
 
   async store(
     message: NormalizedMessage,
@@ -53,7 +59,7 @@ export class MessageStoreService {
     const time = new Date(message.observedAt);
     const measurements = uniqueByName(message.measurements);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result: StoreResult = await this.prisma.$transaction(async (tx) => {
       const uplink = await tx.uplink.createMany({
         data: [
           {
@@ -100,5 +106,13 @@ export class MessageStoreService {
         duplicate,
       };
     });
+
+    if (result.stored && !result.duplicate) {
+      // Une erreur d'alerte ne doit jamais faire perdre la mesure déjà stockée.
+      await this.alerts
+        .evaluateMessage(device, measurements)
+        .catch((e) => this.logger.error(`alertes : ${String(e)}`));
+    }
+    return result;
   }
 }

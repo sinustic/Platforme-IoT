@@ -61,8 +61,20 @@ function Coverage() {
     { x: 300, y: 640, r: 170 },
   ]
   const devices = [
-    [120, 180], [260, 140], [330, 300], [180, 360], [420, 260], [560, 330], [610, 520],
-    [430, 560], [360, 470], [250, 560], [200, 720], [380, 740], [520, 680], [90, 470],
+    [120, 180],
+    [260, 140],
+    [330, 300],
+    [180, 360],
+    [420, 260],
+    [560, 330],
+    [610, 520],
+    [430, 560],
+    [360, 470],
+    [250, 560],
+    [200, 720],
+    [380, 740],
+    [520, 680],
+    [90, 470],
   ]
   return (
     <svg viewBox="0 0 700 900" preserveAspectRatio="xMidYMid slice">
@@ -75,7 +87,14 @@ function Coverage() {
         <circle key={`${x}-${y}`} cx={x} cy={y} r={4} className="coverage-device" />
       ))}
       {gateways.map((g) => (
-        <rect key={g.x} x={g.x - 7} y={g.y - 7} width={14} height={14} className="coverage-gateway" />
+        <rect
+          key={g.x}
+          x={g.x - 7}
+          y={g.y - 7}
+          width={14}
+          height={14}
+          className="coverage-gateway"
+        />
       ))}
     </svg>
   )

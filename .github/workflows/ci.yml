@@ -8,6 +8,21 @@ on:
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: timescale/timescaledb:latest-pg17
+        env:
+          POSTGRES_USER: sinusiot
+          POSTGRES_PASSWORD: sinusiot
+          POSTGRES_DB: sinusiot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sinusiot"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://sinusiot:sinusiot@localhost:5432/sinusiot_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

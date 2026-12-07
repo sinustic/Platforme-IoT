@@ -1,6 +1,6 @@
 {
   "name": "@sinusiot/api",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "API SinusIoT : objets, ingestion, mesures, alertes",
   "author": "SinusTic",
   "private": true,
@@ -30,6 +30,8 @@
     "seed:demo": "node dist/cli/seed-demo.js"
   },
   "dependencies": {
+    "@chirpstack/chirpstack-api": "^4.20.2",
+    "@grpc/grpc-js": "^1.14.7",
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/jwt": "^12.0.5",
@@ -40,6 +42,7 @@
     "@sinusiot/message-model": "0.1.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "google-protobuf": "^3.21.4",
     "mqtt": "^5.17.0",
     "nodemailer": "^10.6.4",
     "pg": "^8.23.1",
@@ -51,6 +54,7 @@
     "@nestjs/schematics": "^12.0.0",
     "@nestjs/testing": "^12.0.1",
     "@types/express": "^5.0.0",
+    "@types/google-protobuf": "^3.15.12",
     "@types/node": "^24.0.0",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",

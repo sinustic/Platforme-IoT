@@ -953,3 +953,149 @@ tbody th a:hover {
 .rule-grid {
   align-items: start;
 }
+
+/* Supervision du réseau (jalon 6). Hors ligne = rouge critique, avec icône et libellé. */
+.state-offline {
+  color: var(--critical);
+}
+.rail-nav-platform {
+  margin-block-start: 0.75rem;
+  position: relative;
+}
+.rail-nav-platform::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0.75em;
+  inset-block-start: -0.45rem;
+  border-block-start: 1px solid rgb(255 255 255 / 0.12);
+}
+.network-summary .of {
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+.network-summary .is-down {
+  box-shadow: inset 3px 0 0 var(--critical);
+}
+.network-summary .is-down dd {
+  color: var(--critical);
+}
+.outages {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--critical);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  gap: 0.25rem;
+}
+.outages p {
+  margin: 0;
+}
+.outages a {
+  font-weight: 650;
+}
+.row-offline th a {
+  color: var(--critical);
+}
+.map-small {
+  min-block-size: 340px;
+}
+.map-small .leaflet-container {
+  block-size: 340px;
+}
+.incidents {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.incidents li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr) minmax(10rem, 1fr);
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 1rem;
+  align-items: baseline;
+}
+.incidents li + li {
+  border-block-start: 1px solid var(--line-soft);
+}
+.incidents li > :only-child,
+.incidents li:not(:has(a)) {
+  grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr);
+}
+.incident-open {
+  box-shadow: inset 3px 0 0 var(--critical);
+}
+.incident-live {
+  color: var(--critical);
+  font-weight: 600;
+}
+.chart .bar {
+  fill: var(--data);
+}
+.chart .bar-hover {
+  fill: var(--indigo);
+}
+h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.radio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.radio .latest {
+  grid-template-columns: minmax(0, 1fr);
+}
+.radio p {
+  margin: 0 0 0.75rem;
+}
+.sf-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.sf-bars li {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) 7rem;
+  gap: 0.75rem;
+  align-items: center;
+}
+.sf-name {
+  font-weight: 600;
+}
+.sf-track {
+  block-size: 10px;
+  background: var(--line-soft);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.sf-track span {
+  display: block;
+  block-size: 100%;
+  background: var(--data);
+  border-radius: 999px;
+}
+.sf-value {
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .radio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .incidents li,
+  .incidents li:not(:has(a)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.section > p {
+  margin: 0;
+}

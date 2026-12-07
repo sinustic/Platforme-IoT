@@ -6,6 +6,6 @@ import { EmailSender, SmsSender } from './senders.js';
 @Module({
   controllers: [AlertsController],
   providers: [AlertsService, SmsSender, EmailSender],
-  exports: [AlertsService],
+  exports: [AlertsService, SmsSender, EmailSender],
 })
 export class AlertsModule {}

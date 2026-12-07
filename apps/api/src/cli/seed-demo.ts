@@ -1,6 +1,7 @@
 /**
- * Données de démonstration : un espace « demo », un compte opérateur et des
- * objets avec 30 jours de mesures, pour voir l'interface sans matériel.
+ * Données de démonstration : un espace « demo », un compte opérateur, des
+ * objets avec 30 jours de mesures et des passerelles, pour voir l'interface
+ * sans matériel.
  *
  *   npm run seed:demo -w @sinusiot/api
  *
@@ -17,6 +18,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const EMAIL = 'demo@sinusiot.local';
+const NETWORK_EMAIL = 'reseau@sinusiot.local';
 const PASSWORD = process.env.SINUSIOT_DEMO_PASSWORD ?? 'demo-sinusiot';
 const DAYS = 30;
 const STEP_MIN = 20;
@@ -155,6 +157,15 @@ const devices: DemoDevice[] = [
 const prisma = new PrismaService();
 await prisma.$connect();
 
+// Les mesures et trames (hypertables, sans clé étrangère) partent avec les objets.
+const previous = (
+  await prisma.device.findMany({
+    where: { tenant: { slug: 'demo' } },
+    select: { id: true },
+  })
+).map((d) => d.id);
+await prisma.measurement.deleteMany({ where: { deviceId: { in: previous } } });
+await prisma.uplink.deleteMany({ where: { deviceId: { in: previous } } });
 await prisma.tenant.deleteMany({ where: { slug: 'demo' } });
 const tenant = await prisma.tenant.create({
   data: { slug: 'demo', name: 'Espace de démonstration' },
@@ -170,6 +181,162 @@ const user = await prisma.user.upsert({
 });
 await prisma.membership.create({
   data: { userId: user.id, tenantId: tenant.id, role: 'OPERATOR' },
+});
+// Opérateur de la plateforme : voit en plus la supervision du réseau.
+await prisma.user.upsert({
+  where: { email: NETWORK_EMAIL },
+  create: {
+    email: NETWORK_EMAIL,
+    name: 'Opérateur réseau',
+    isSuperAdmin: true,
+    passwordHash: await hashPassword(PASSWORD),
+  },
+  update: { passwordHash: await hashPassword(PASSWORD), isSuperAdmin: true },
+});
+
+// Passerelles du réseau : normalement synchronisées depuis ChirpStack.
+const GW = {
+  cotonou: 'b827ebfffe000001',
+  portoNovo: 'b827ebfffe000002',
+  bohicon: 'b827ebfffe000003',
+  parakou: 'b827ebfffe000004',
+  natitingou: 'b827ebfffe000005',
+};
+const minute = 60_000;
+/** La passerelle de Bohicon ne répond plus depuis 47 min. */
+const BOHICON_DOWN_SINCE = now - 47 * minute;
+
+/** Passerelles qui entendent chaque objet LoRaWAN, avec leur niveau de réception moyen. */
+const coverage: Record<
+  string,
+  Array<{ gw: string; rssi: number; snr: number }>
+> = {
+  a840410001810001: [
+    { gw: GW.cotonou, rssi: -98, snr: 7.5 },
+    { gw: GW.portoNovo, rssi: -114, snr: -4 },
+  ],
+  a840410001810002: [{ gw: GW.cotonou, rssi: -104, snr: 2.1 }],
+  a840410001810003: [
+    { gw: GW.portoNovo, rssi: -112, snr: -3.4 },
+    { gw: GW.cotonou, rssi: -119, snr: -11 },
+  ],
+  a840410001810006: [
+    { gw: GW.bohicon, rssi: -118, snr: -12.5 },
+    { gw: GW.portoNovo, rssi: -121, snr: -15 },
+  ],
+  a840410001810007: [{ gw: GW.parakou, rssi: -91, snr: 9 }],
+};
+const sfFor = (snr: number) => (snr > 5 ? 7 : snr > 0 ? 9 : snr > -8 ? 10 : 12);
+const UPLINK_DAYS = 7;
+
+/** Trames des 7 derniers jours, avec les passerelles qui les ont reçues. */
+async function createUplinks(d: DemoDevice, deviceId: string, last: Date) {
+  const data = [];
+  const steps = Math.floor((UPLINK_DAYS * 1440) / STEP_MIN);
+  for (let i = 0; i <= steps; i++) {
+    const t = last.getTime() - (steps - i) * STEP_MIN * minute;
+    if (d.source !== 'chirpstack') {
+      if (i === steps)
+        data.push({ t, transport: { protocol: 'mqtt' }, protocol: 'mqtt' });
+      continue;
+    }
+    const heard = (coverage[d.externalId] ?? [])
+      .filter((c) => !(c.gw === GW.bohicon && t >= BOHICON_DOWN_SINCE))
+      .map((c) => ({
+        gatewayId: c.gw,
+        rssi: Math.round(c.rssi + noise(6)),
+        snr: Math.round((c.snr + noise(3)) * 10) / 10,
+      }));
+    if (!heard.length) continue;
+    const best = Math.max(...heard.map((h) => h.snr));
+    data.push({
+      t,
+      protocol: 'lorawan',
+      transport: {
+        protocol: 'lorawan',
+        devEui: d.externalId,
+        fCnt: i,
+        spreadingFactor: sfFor(best),
+        gateways: heard,
+      },
+    });
+  }
+  await prisma.uplink.createMany({
+    data: data.map((u) => ({
+      time: new Date(u.t),
+      messageId: `demo:${d.externalId}:${u.t}`,
+      deviceId,
+      receivedAt: new Date(u.t),
+      protocol: u.protocol,
+      transport: u.transport,
+    })),
+    skipDuplicates: true,
+  });
+}
+
+await prisma.gateway.deleteMany({ where: { id: { in: Object.values(GW) } } });
+await prisma.gateway.createMany({
+  data: [
+    {
+      id: GW.cotonou,
+      name: 'Cotonou Ganhi',
+      latitude: 6.3654,
+      longitude: 2.4183,
+      state: 'ONLINE',
+      lastSeenAt: new Date(now - 20_000),
+      stateSince: new Date(now - 3 * 86400_000),
+    },
+    {
+      id: GW.portoNovo,
+      name: 'Porto-Novo Ouando',
+      latitude: 6.5023,
+      longitude: 2.6036,
+      state: 'ONLINE',
+      lastSeenAt: new Date(now - 12_000),
+      stateSince: new Date(now - 9 * 86400_000),
+    },
+    {
+      id: GW.bohicon,
+      name: 'Bohicon gare',
+      latitude: 7.1782,
+      longitude: 2.0667,
+      state: 'OFFLINE',
+      lastSeenAt: new Date(BOHICON_DOWN_SINCE),
+      stateSince: new Date(BOHICON_DOWN_SINCE + 3 * minute),
+    },
+    {
+      id: GW.parakou,
+      name: 'Parakou château d’eau',
+      latitude: 9.3401,
+      longitude: 2.6202,
+      state: 'ONLINE',
+      lastSeenAt: new Date(now - 25_000),
+      stateSince: new Date(now - 26 * 3600_000),
+    },
+    {
+      id: GW.natitingou,
+      name: 'Natitingou (en installation)',
+      latitude: 10.3042,
+      longitude: 1.3796,
+      state: 'NEVER_SEEN',
+      stateSince: new Date(now - 2 * 86400_000),
+    },
+  ],
+});
+await prisma.gatewayIncident.createMany({
+  data: [
+    { gatewayId: GW.bohicon, startedAt: new Date(BOHICON_DOWN_SINCE) },
+    {
+      gatewayId: GW.parakou,
+      startedAt: new Date(now - 28 * 3600_000),
+      endedAt: new Date(now - 26 * 3600_000),
+    },
+    {
+      gatewayId: GW.cotonou,
+      startedAt: new Date(now - 74 * 3600_000),
+      endedAt: new Date(now - 73.7 * 3600_000),
+    },
+  ],
 });
 
 const created = new Map<string, string>();
@@ -219,24 +386,7 @@ for (const d of devices) {
       skipDuplicates: true,
     });
   }
-  await prisma.uplink.create({
-    data: {
-      time: last,
-      messageId: `demo:${d.externalId}:${last.getTime()}`,
-      deviceId: device.id,
-      receivedAt: last,
-      protocol: d.source === 'chirpstack' ? 'lorawan' : 'mqtt',
-      transport:
-        d.source === 'chirpstack'
-          ? {
-              protocol: 'lorawan',
-              devEui: d.externalId,
-              spreadingFactor: 9,
-              gateways: [{ gatewayId: 'demo-gw', rssi: d.rssi, snr: d.snr }],
-            }
-          : { protocol: 'mqtt' },
-    },
-  });
+  await createUplinks(d, device.id, last);
   console.log(`${d.name} : ${rows.length} mesures`);
 }
 
@@ -309,4 +459,5 @@ await prisma.alert.createMany({
 void silence;
 
 console.log(`\nConnexion : ${EMAIL} / ${PASSWORD}`);
+console.log(`Supervision réseau : ${NETWORK_EMAIL} / ${PASSWORD}`);
 await prisma.$disconnect();

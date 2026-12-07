@@ -8,7 +8,9 @@ const PAD = { top: 16, right: 16, bottom: 28, left: 52 }
 const tickTime = (span: number) =>
   new Intl.DateTimeFormat(
     'fr-FR',
-    span > 2 * 86400_000 ? { day: 'numeric', month: 'short' } : { hour: '2-digit', minute: '2-digit' },
+    span > 2 * 86400_000
+      ? { day: 'numeric', month: 'short' }
+      : { hour: '2-digit', minute: '2-digit' },
   )
 const tooltipTime = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -69,7 +71,9 @@ export function SeriesChart({
     const x = (t: number) => PAD.left + ((t - t0) / (t1 - t0)) * plotW
     const y = (v: number) => PAD.top + (1 - (v - y0) / (y1 - y0 || 1)) * plotH
     const xs = points.map((p) => x(new Date(p.time).getTime()))
-    const line = points.map((p, i) => `${i ? 'L' : 'M'}${xs[i].toFixed(1)},${y(p.avg).toFixed(1)}`).join('')
+    const line = points
+      .map((p, i) => `${i ? 'L' : 'M'}${xs[i].toFixed(1)},${y(p.avg).toFixed(1)}`)
+      .join('')
     const band =
       points.map((p, i) => `${i ? 'L' : 'M'}${xs[i].toFixed(1)},${y(p.max).toFixed(1)}`).join('') +
       [...points]
@@ -113,7 +117,13 @@ export function SeriesChart({
       >
         {geo.ticks.map((t) => (
           <g key={t}>
-            <line className="grid" x1={PAD.left} x2={width - PAD.right} y1={geo.y(t)} y2={geo.y(t)} />
+            <line
+              className="grid"
+              x1={PAD.left}
+              x2={width - PAD.right}
+              y1={geo.y(t)}
+              y2={geo.y(t)}
+            />
             <text className="axis" x={PAD.left - 8} y={geo.y(t)} dy="0.32em" textAnchor="end">
               {formatNumber(t)}
             </text>
@@ -132,7 +142,9 @@ export function SeriesChart({
         ))}
         <path className="band" d={geo.band} />
         <path className="line" d={geo.line} />
-        {points.length === 1 && <circle className="dot" cx={geo.xs[0]} cy={geo.y(points[0].avg)} r={4} />}
+        {points.length === 1 && (
+          <circle className="dot" cx={geo.xs[0]} cy={geo.y(points[0].avg)} r={4} />
+        )}
         {h && (
           <g className="crosshair">
             <line x1={hx} x2={hx} y1={PAD.top} y2={HEIGHT - PAD.bottom} />

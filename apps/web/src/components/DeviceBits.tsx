@@ -34,7 +34,13 @@ export function FreshnessBar({ value }: { value: number }) {
 const QUALITY_LABEL: Record<SignalQuality, string> = { good: 'bon', fair: 'moyen', weak: 'faible' }
 const QUALITY_BARS: Record<SignalQuality, number> = { good: 3, fair: 2, weak: 1 }
 
-export function SignalMeter({ signal, quality }: { signal: Signal | null; quality: SignalQuality | null }) {
+export function SignalMeter({
+  signal,
+  quality,
+}: {
+  signal: Signal | null
+  quality: SignalQuality | null
+}) {
   if (!signal || !quality || signal.rssi === null) return <span className="muted">—</span>
   const detail = [
     `${formatNumber(signal.rssi, 0)} dBm`,

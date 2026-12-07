@@ -24,6 +24,8 @@ model Tenant {
   memberships     Membership[]
   apiKeys         ApiKey[]
   mqttCredentials MqttCredential[]
+  alertRules      AlertRule[]
+  alerts          Alert[]
 
   @@map("tenants")
 }
@@ -75,9 +77,11 @@ model Device {
   lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  project Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  profile DeviceProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project    Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  profile    DeviceProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  alertRules AlertRule[]
+  alerts     Alert[]
 
   @@unique([source, externalId])
   @@index([tenantId])
@@ -142,7 +146,8 @@ model User {
   isSuperAdmin Boolean  @default(false) @map("is_super_admin")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  memberships Membership[]
+  memberships        Membership[]
+  acknowledgedAlerts Alert[]
 
   @@map("users")
 }
@@ -194,4 +199,103 @@ model MqttCredential {
 
   @@index([tenantId])
   @@map("mqtt_credentials")
+}
+
+enum AlertKind {
+  /// Une mesure franchit un seuil.
+  THRESHOLD
+  /// L'objet n'a rien envoyé depuis un délai.
+  SILENCE
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+/// Règle d'alerte d'un locataire, pour un objet ou pour tous ses objets.
+model AlertRule {
+  id             String        @id @default(uuid()) @db.Uuid
+  tenantId       String        @map("tenant_id") @db.Uuid
+  /// Nul : la règle porte sur tous les objets du locataire.
+  deviceId       String?       @map("device_id") @db.Uuid
+  name           String
+  kind           AlertKind
+  severity       AlertSeverity @default(WARNING)
+  /// Seuil : nom de la mesure, comparaison (gt, gte, lt, lte) et valeur.
+  measurement    String?
+  operator       String?
+  threshold      Float?
+  /// Silence : délai sans message, en minutes.
+  silenceMinutes Int?          @map("silence_minutes")
+  /// Numéros au format international (+229…) et adresses e-mail à prévenir.
+  smsTo          String[]      @default([]) @map("sms_to")
+  emailTo        String[]      @default([]) @map("email_to")
+  enabled        Boolean       @default(true)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  device Device? @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  alerts Alert[]
+
+  @@index([tenantId])
+  @@map("alert_rules")
+}
+
+/// Une alerte : ouverte quand la règle se déclenche, résolue au retour à la normale.
+/// Une seule alerte non résolue par règle et par objet (index partiel en base).
+model Alert {
+  id               String        @id @default(uuid()) @db.Uuid
+  tenantId         String        @map("tenant_id") @db.Uuid
+  ruleId           String        @map("rule_id") @db.Uuid
+  deviceId         String        @map("device_id") @db.Uuid
+  status           AlertStatus   @default(OPEN)
+  severity         AlertSeverity
+  message          String
+  /// Valeur qui a déclenché l'alerte (seuil).
+  value            Float?
+  openedAt         DateTime      @default(now()) @map("opened_at") @db.Timestamptz(3)
+  acknowledgedAt   DateTime?     @map("acknowledged_at") @db.Timestamptz(3)
+  acknowledgedById String?       @map("acknowledged_by_id") @db.Uuid
+  resolvedAt       DateTime?     @map("resolved_at") @db.Timestamptz(3)
+
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rule           AlertRule      @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  device         Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  acknowledgedBy User?          @relation(fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  notifications  Notification[]
+
+  @@index([tenantId, status, openedAt(sort: Desc)])
+  @@index([deviceId])
+  @@map("alerts")
+}
+
+enum NotificationChannel {
+  SMS
+  EMAIL
+}
+
+/// Trace de chaque SMS ou e-mail envoyé (ou en échec) pour une alerte.
+model Notification {
+  id      String              @id @default(uuid()) @db.Uuid
+  alertId String              @map("alert_id") @db.Uuid
+  channel NotificationChannel
+  to      String
+  /// opened (déclenchement) ou resolved (retour à la normale).
+  event   String
+  ok      Boolean
+  error   String?
+  sentAt  DateTime            @default(now()) @map("sent_at") @db.Timestamptz(3)
+
+  alert Alert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+
+  @@index([alertId])
+  @@map("notifications")
 }

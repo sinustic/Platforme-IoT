@@ -44,7 +44,13 @@ describe('batteryOf', () => {
 })
 
 describe('signalQuality', () => {
-  const lora = (rssi: number, snr: number) => ({ protocol: 'lorawan', rssi, snr, gateways: 1, spreadingFactor: 9 })
+  const lora = (rssi: number, snr: number) => ({
+    protocol: 'lorawan',
+    rssi,
+    snr,
+    gateways: 1,
+    spreadingFactor: 9,
+  })
   it('classe la réception LoRaWAN par SNR et RSSI', () => {
     expect(signalQuality(lora(-98, 7))).toBe('good')
     expect(signalQuality(lora(-112, -3))).toBe('fair')

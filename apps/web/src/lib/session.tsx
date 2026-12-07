@@ -1,4 +1,12 @@
-import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getToken, handleUnauthorized, setToken } from './api'
 import type { Me, Tenant, TenantRole } from './types'
@@ -49,7 +57,11 @@ export function SessionProvider({
 
   useEffect(() => handleUnauthorized(logout), [logout])
 
-  const me = useQuery({ queryKey: ['me', token], queryFn: () => api<Me>('/auth/me'), enabled: !!token })
+  const me = useQuery({
+    queryKey: ['me', token],
+    queryFn: () => api<Me>('/auth/me'),
+    enabled: !!token,
+  })
   const tenants = useQuery({
     queryKey: ['tenants', token],
     queryFn: () => api<Tenant[]>('/tenants'),

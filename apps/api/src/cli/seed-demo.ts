@@ -172,6 +172,7 @@ await prisma.membership.create({
   data: { userId: user.id, tenantId: tenant.id, role: 'OPERATOR' },
 });
 
+const created = new Map<string, string>();
 for (const d of devices) {
   const last = d.lastMin === null ? null : new Date(now - d.lastMin * 60_000);
   const device = await prisma.device.create({
@@ -186,6 +187,7 @@ for (const d of devices) {
       lastSeenAt: last,
     },
   });
+  created.set(d.externalId, device.id);
   if (!last) continue;
 
   const rows: Array<{
@@ -237,6 +239,74 @@ for (const d of devices) {
   });
   console.log(`${d.name} : ${rows.length} mesures`);
 }
+
+// Règles et alertes : la détection des objets muets s'ajoutera dès que l'API tourne.
+const silence = await prisma.alertRule.create({
+  data: {
+    tenantId: tenant.id,
+    name: 'Objet muet',
+    kind: 'SILENCE',
+    silenceMinutes: 360,
+    emailTo: ['astreinte@exemple.bj'],
+  },
+});
+const cold = await prisma.alertRule.create({
+  data: {
+    tenantId: tenant.id,
+    deviceId: created.get('a840410001810002'),
+    name: 'Chaîne du froid',
+    kind: 'THRESHOLD',
+    severity: 'CRITICAL',
+    measurement: 'temperature',
+    operator: 'gt',
+    threshold: 6,
+    smsTo: ['+2290100000000'],
+  },
+});
+const flood = await prisma.alertRule.create({
+  data: {
+    tenantId: tenant.id,
+    deviceId: created.get('a840410001810006'),
+    name: 'Crue',
+    kind: 'THRESHOLD',
+    severity: 'CRITICAL',
+    measurement: 'water_level',
+    operator: 'gte',
+    threshold: 2.9,
+    smsTo: ['+2290100000000'],
+    emailTo: ['astreinte@exemple.bj'],
+  },
+});
+const hour = 3600_000;
+await prisma.alert.createMany({
+  data: [
+    {
+      tenantId: tenant.id,
+      ruleId: flood.id,
+      deviceId: created.get('a840410001810006')!,
+      severity: 'CRITICAL',
+      value: 2.93,
+      message:
+        '[SinusIoT] Critique : Niveau rivière Ouémé, water_level = 2,93 (seuil ≥ 2,9, Crue).',
+      openedAt: new Date(now - 2 * hour),
+    },
+    {
+      tenantId: tenant.id,
+      ruleId: cold.id,
+      deviceId: created.get('a840410001810002')!,
+      severity: 'CRITICAL',
+      status: 'RESOLVED',
+      value: 6.4,
+      message:
+        '[SinusIoT] Critique : Chambre froide marché Dantokpa, temperature = 6,4 (seuil > 6, Chaîne du froid).',
+      openedAt: new Date(now - 30 * hour),
+      acknowledgedAt: new Date(now - 29.8 * hour),
+      acknowledgedById: user.id,
+      resolvedAt: new Date(now - 29 * hour),
+    },
+  ],
+});
+void silence;
 
 console.log(`\nConnexion : ${EMAIL} / ${PASSWORD}`);
 await prisma.$disconnect();

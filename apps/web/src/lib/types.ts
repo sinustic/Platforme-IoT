@@ -63,3 +63,37 @@ export interface Series {
   bucketSeconds: number
   points: SeriesPoint[]
 }
+
+export type AlertSeverity = 'INFO' | 'WARNING' | 'CRITICAL'
+export type AlertStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED'
+
+export interface AlertRule {
+  id: string
+  tenantId: string
+  deviceId: string | null
+  device: { id: string; name: string } | null
+  name: string
+  kind: 'THRESHOLD' | 'SILENCE'
+  severity: AlertSeverity
+  measurement: string | null
+  operator: 'gt' | 'gte' | 'lt' | 'lte' | null
+  threshold: number | null
+  silenceMinutes: number | null
+  smsTo: string[]
+  emailTo: string[]
+  enabled: boolean
+}
+
+export interface Alert {
+  id: string
+  status: AlertStatus
+  severity: AlertSeverity
+  message: string
+  value: number | null
+  openedAt: string
+  acknowledgedAt: string | null
+  resolvedAt: string | null
+  device: { id: string; name: string }
+  rule: { id: string; name: string; kind: AlertRule['kind'] }
+  acknowledgedBy: { id: string; name: string } | null
+}

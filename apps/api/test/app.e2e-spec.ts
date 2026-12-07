@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { AlertsService } from './../src/alerts/alerts.service.js';
 import { AppModule } from './../src/app.module.js';
 import { hashPassword } from './../src/auth/password.js';
 import { configureApp } from './../src/configure-app.js';
@@ -109,7 +110,7 @@ describe('API SinusIoT (e2e)', () => {
       return http.get('/api/v1/health').expect(200).expect({
         status: 'ok',
         service: 'sinusiot-api',
-        version: '0.5.0',
+        version: '0.6.0',
         database: 'up',
       });
     });
@@ -462,6 +463,160 @@ describe('API SinusIoT (e2e)', () => {
       .get(`/api/v1/tenants/${other}/devices/overview`)
       .set(viewer)
       .expect(404);
+  });
+
+  describe('alertes', () => {
+    async function until<T>(
+      read: () => Promise<T>,
+      ok: (v: T) => boolean,
+    ): Promise<T> {
+      for (let i = 0; ; i++) {
+        const v = await read();
+        if (ok(v) || i > 50) return v;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+
+    it('ouvre, notifie, acquitte et résout une alerte de seuil', async () => {
+      const t = await tenant('alpha');
+      await device(t, 'direct', 'frigo-1');
+      const key = { 'X-API-Key': (await apiKey(t))['X-API-Key'] };
+      const operator = await member(t, 'o@exemple.test', 'OPERATOR');
+      const viewer = await member(t, 'v@exemple.test', 'VIEWER');
+      const send = (temperature: number) =>
+        http
+          .post('/api/v1/ingest/direct')
+          .set(key)
+          .send({ deviceId: 'frigo-1', measurements: { temperature } })
+          .expect(202);
+      const rule = {
+        name: 'Chaîne du froid',
+        kind: 'THRESHOLD',
+        severity: 'CRITICAL',
+        measurement: 'temperature',
+        operator: 'gt',
+        threshold: 8,
+        smsTo: ['+2290102030405'],
+        emailTo: ['resp@exemple.test'],
+      };
+
+      await http
+        .post(`/api/v1/tenants/${t}/alert-rules`)
+        .set(viewer)
+        .send(rule)
+        .expect(403);
+      await http
+        .post(`/api/v1/tenants/${t}/alert-rules`)
+        .set(operator)
+        .send({ ...rule, smsTo: ['97000000'] })
+        .expect(400);
+      await http
+        .post(`/api/v1/tenants/${t}/alert-rules`)
+        .set(operator)
+        .send(rule)
+        .expect(201);
+
+      await send(5);
+      expect(
+        (await http.get(`/api/v1/tenants/${t}/alerts`).set(viewer)).body,
+      ).toEqual([]);
+
+      await send(9.5);
+      await send(10.2);
+      const active = await http
+        .get(`/api/v1/tenants/${t}/alerts`)
+        .set(viewer)
+        .expect(200);
+      expect(active.body).toHaveLength(1);
+      expect(active.body[0]).toMatchObject({
+        status: 'OPEN',
+        severity: 'CRITICAL',
+        value: 9.5,
+      });
+      expect(active.body[0].message).toContain(
+        'frigo-1, temperature = 9,5 (seuil > 8',
+      );
+      const id = active.body[0].id as string;
+
+      const detail = await until(
+        () => http.get(`/api/v1/alerts/${id}`).set(viewer),
+        (r) => r.body.notifications?.length === 2,
+      );
+      expect(
+        detail.body.notifications
+          .map((n: { channel: string; ok: boolean }) => [n.channel, n.ok])
+          .sort(),
+      ).toEqual([
+        ['EMAIL', true],
+        ['SMS', true],
+      ]);
+
+      await http
+        .post(`/api/v1/alerts/${id}/acknowledge`)
+        .set(viewer)
+        .expect(403);
+      const ack = await http
+        .post(`/api/v1/alerts/${id}/acknowledge`)
+        .set(operator)
+        .expect(200);
+      expect(ack.body.status).toBe('ACKNOWLEDGED');
+
+      await send(6.1);
+      expect(
+        (await http.get(`/api/v1/tenants/${t}/alerts`).set(viewer)).body,
+      ).toEqual([]);
+      const resolved = await http
+        .get(`/api/v1/tenants/${t}/alerts?status=resolved`)
+        .set(viewer)
+        .expect(200);
+      expect(resolved.body[0]).toMatchObject({ id, status: 'RESOLVED' });
+
+      // Isolement : un autre locataire ne voit pas l'alerte.
+      const other = await tenant('beta');
+      const outsider = await member(other, 'x@exemple.test', 'ADMIN');
+      await http.get(`/api/v1/alerts/${id}`).set(outsider).expect(404);
+    });
+
+    it("détecte un objet muet puis clôt l'alerte quand il émet de nouveau", async () => {
+      const t = await tenant('alpha');
+      const d = await device(t, 'direct', 'pompe-9');
+      const key = { 'X-API-Key': (await apiKey(t))['X-API-Key'] };
+      await http
+        .post(`/api/v1/tenants/${t}/alert-rules`)
+        .set(root)
+        .send({ name: 'Objet muet', kind: 'SILENCE', silenceMinutes: 30 })
+        .expect(201);
+      const alerts = app.get(AlertsService);
+
+      await prisma.device.update({
+        where: { id: d },
+        data: { lastSeenAt: new Date(Date.now() - 10 * 60_000) },
+      });
+      expect(await alerts.checkSilence()).toBe(0);
+
+      await prisma.device.update({
+        where: { id: d },
+        data: { lastSeenAt: new Date(Date.now() - 45 * 60_000) },
+      });
+      expect(await alerts.checkSilence()).toBe(1);
+      expect(await alerts.checkSilence()).toBe(0);
+      const open = await http
+        .get(`/api/v1/tenants/${t}/alerts`)
+        .set(root)
+        .expect(200);
+      expect(open.body[0].message).toBe(
+        "[SinusIoT] Attention : pompe-9 n'a rien envoyé depuis 30 min (Objet muet).",
+      );
+
+      await http
+        .post('/api/v1/ingest/direct')
+        .set(key)
+        .send({ deviceId: 'pompe-9', measurements: { debit: 2 } })
+        .expect(202);
+      expect(
+        (await http.get(`/api/v1/tenants/${t}/alerts`).set(root)).body,
+      ).toEqual([]);
+    });
   });
 
   it('valide les entrées des locataires et des objets', async () => {

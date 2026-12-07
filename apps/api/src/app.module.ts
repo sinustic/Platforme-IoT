@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ScheduleModule } from '@nestjs/schedule';
+import { AlertsModule } from './alerts/alerts.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DevicesModule } from './devices/devices.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -10,6 +12,7 @@ import { TenantsModule } from './tenants/tenants.module.js';
 
 @Module({
   imports: [
+    ScheduleModule.forRoot(),
     PrismaModule,
     AuthModule,
     HealthModule,
@@ -18,6 +21,7 @@ import { TenantsModule } from './tenants/tenants.module.js';
     MeasurementsModule,
     IngestModule,
     MqttModule,
+    AlertsModule,
   ],
 })
 export class AppModule {}

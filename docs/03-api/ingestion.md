@@ -16,7 +16,7 @@ L'authentification est décrite dans [authentification.md](authentification.md).
 ## `GET /health`
 
 ```json
-{ "status": "ok", "service": "sinusiot-api", "version": "0.5.0", "database": "up" }
+{ "status": "ok", "service": "sinusiot-api", "version": "0.6.0", "database": "up" }
 ```
 
 Route publique (supervision).
@@ -108,6 +108,6 @@ Toutes ces routes exigent un jeton ou une clé API. La colonne « Accès » donn
 | `GET /devices/:id/measurements/latest` | Dernière valeur de chaque grandeur | lecteur |
 | `GET /devices/:id/measurements/series?name=&from=&to=&points=` | Série agrégée d'une grandeur numérique : `avg`, `min`, `max`, `count` par intervalle (TimescaleDB `time_bucket`), environ `points` intervalles (300 par défaut, 1 min minimum) | lecteur |
 
-Les routes des membres et des clés API sont dans [authentification.md](authentification.md).
+Les routes des membres et des clés API sont dans [authentification.md](authentification.md), celles des alertes dans [alertes.md](alertes.md).
 
 Pour ChirpStack, `externalId` est le DevEUI (16 caractères hexadécimaux, stocké en minuscules).

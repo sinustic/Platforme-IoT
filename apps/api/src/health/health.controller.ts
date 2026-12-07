@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { Public } from '../auth/decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-export const API_VERSION = '0.3.0';
+export const API_VERSION = '0.4.0';
 
 /** État de l'API et de la base, utilisé par l'interface web et la supervision. */
 @Public()

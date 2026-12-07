@@ -34,10 +34,28 @@ services:
   mosquitto:
     image: eclipse-mosquitto:2
     restart: unless-stopped
+    environment:
+      # Mot de passe du compte admin, utilisé seulement à la création du fichier de comptes.
+      MOSQUITTO_DYNSEC_PASSWORD: ${MQTT_ADMIN_PASSWORD:?définir MQTT_ADMIN_PASSWORD}
     ports:
       - "1883:1883"
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+
+  # Crée les comptes MQTT de ChirpStack, des ponts et de l'API, puis s'arrête.
+  mqtt-init:
+    image: eclipse-mosquitto:2
+    depends_on:
+      - mosquitto
+    entrypoint: ["/bin/sh", "/init.sh"]
+    environment:
+      MQTT_ADMIN_PASSWORD: ${MQTT_ADMIN_PASSWORD}
+      MQTT_CHIRPSTACK_PASSWORD: ${MQTT_CHIRPSTACK_PASSWORD:?définir MQTT_CHIRPSTACK_PASSWORD}
+      MQTT_GATEWAY_BRIDGE_PASSWORD: ${MQTT_GATEWAY_BRIDGE_PASSWORD:?définir MQTT_GATEWAY_BRIDGE_PASSWORD}
+      MQTT_API_PASSWORD: ${MQTT_API_PASSWORD:?définir MQTT_API_PASSWORD}
+    volumes:
+      - ./mosquitto/init.sh:/init.sh:ro
 
   chirpstack:
     image: chirpstack/chirpstack:4
@@ -48,10 +66,11 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
-      mosquitto:
-        condition: service_started
+      mqtt-init:
+        condition: service_completed_successfully
     environment:
       MQTT_BROKER_HOST: mosquitto
+      MQTT_CHIRPSTACK_PASSWORD: ${MQTT_CHIRPSTACK_PASSWORD}
       REDIS_HOST: redis
       POSTGRESQL_HOST: postgres
       CHIRPSTACK_DB_PASSWORD: ${CHIRPSTACK_DB_PASSWORD}
@@ -67,7 +86,11 @@ services:
     restart: unless-stopped
     command: -c /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge-basicstation-eu868.toml
     depends_on:
-      - mosquitto
+      mqtt-init:
+        condition: service_completed_successfully
+    environment:
+      INTEGRATION__MQTT__AUTH__GENERIC__USERNAME: gateway-bridge
+      INTEGRATION__MQTT__AUTH__GENERIC__PASSWORD: ${MQTT_GATEWAY_BRIDGE_PASSWORD}
     volumes:
       - ./chirpstack-gateway-bridge:/etc/chirpstack-gateway-bridge:ro
     ports:
@@ -78,9 +101,12 @@ services:
     image: chirpstack/chirpstack-gateway-bridge:4
     restart: unless-stopped
     depends_on:
-      - mosquitto
+      mqtt-init:
+        condition: service_completed_successfully
     environment:
       INTEGRATION__MQTT__AUTH__GENERIC__SERVERS: tcp://mosquitto:1883
+      INTEGRATION__MQTT__AUTH__GENERIC__USERNAME: gateway-bridge
+      INTEGRATION__MQTT__AUTH__GENERIC__PASSWORD: ${MQTT_GATEWAY_BRIDGE_PASSWORD}
       INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE: eu868/gateway/{{ .GatewayID }}/event/{{ .EventType }}
       INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: eu868/gateway/{{ .GatewayID }}/state/{{ .StateType }}
       INTEGRATION__MQTT__COMMAND_TOPIC_TEMPLATE: eu868/gateway/{{ .GatewayID }}/command/#
@@ -90,3 +116,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  mosquitto-data:

@@ -2,15 +2,21 @@
 export const CHIRPSTACK_UP_TOPIC = 'application/+/device/+/event/up';
 
 /**
- * Topic d'envoi direct en MQTT : `sinusiot/up/{deviceId}`.
+ * Topic d'envoi direct en MQTT : `sinusiot/{slug du locataire}/up/{deviceId}`.
+ * Le broker n'autorise un compte de locataire qu'à publier sous son propre slug.
  * La charge est le JSON de l'envoi direct ; `deviceId` peut être omis,
  * il est alors pris dans le topic.
  */
-export const DIRECT_UP_TOPIC = 'sinusiot/up/+';
+export const DIRECT_UP_TOPIC = 'sinusiot/+/up/+';
+
+/** Topic de publication autorisé pour les comptes MQTT d'un locataire. */
+export function tenantUpTopic(slug: string): string {
+  return `sinusiot/${slug}/up/+`;
+}
 
 export type TopicRoute =
   | { kind: 'chirpstack' }
-  | { kind: 'direct'; deviceId: string }
+  | { kind: 'direct'; tenantSlug: string; deviceId: string }
   | { kind: 'ignored' };
 
 export function routeTopic(topic: string): TopicRoute {
@@ -24,8 +30,14 @@ export function routeTopic(topic: string): TopicRoute {
   ) {
     return { kind: 'chirpstack' };
   }
-  if (parts.length === 3 && parts[0] === 'sinusiot' && parts[1] === 'up' && parts[2]) {
-    return { kind: 'direct', deviceId: parts[2] };
+  if (
+    parts.length === 4 &&
+    parts[0] === 'sinusiot' &&
+    parts[2] === 'up' &&
+    parts[1] &&
+    parts[3]
+  ) {
+    return { kind: 'direct', tenantSlug: parts[1], deviceId: parts[3] };
   }
   return { kind: 'ignored' };
 }

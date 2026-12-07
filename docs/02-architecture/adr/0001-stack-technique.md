@@ -1,6 +1,6 @@
 # ADR 0001 — Stack technique
 
-- Statut : proposé (à valider)
+- Statut : accepté (2026-12-07)
 - Date : 2026-12-07
 
 ## Contexte

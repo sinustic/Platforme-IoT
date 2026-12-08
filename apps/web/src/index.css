@@ -1369,3 +1369,28 @@ h3 {
     display: none;
   }
 }
+
+/* Serveurs réseau et réseau LoRaWAN de l'espace (jalon 9a) */
+.tag-default {
+  display: inline-block;
+  margin-inline-start: 0.6rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--data-band);
+  color: var(--data);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.profiles {
+  overflow-x: auto;
+}
+.sub-title {
+  font-size: 0.95rem;
+  margin: 0.4rem 0 0;
+}
+.sms .members {
+  inline-size: 100%;
+}
+.full-line {
+  flex-basis: 100%;
+}

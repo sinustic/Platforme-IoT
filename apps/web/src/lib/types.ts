@@ -245,3 +245,40 @@ export interface WebhookDelivery {
   createdAt: string
   deliveredAt: string | null
 }
+
+export interface NetworkServer {
+  id: string
+  name: string
+  kind: 'CHIRPSTACK'
+  apiUrl: string
+  apiTokenHint: string | null
+  isDefault: boolean
+  lastCheckAt: string | null
+  lastError: string | null
+  createdAt: string
+  _count: { links: number }
+}
+
+export interface NetworkLinkState {
+  tenantId: string
+  isSubtenant: boolean
+  linked: boolean
+  link: {
+    networkServer: { id: string; name: string }
+    externalTenantId: string
+    externalApplicationId: string
+    createdAt: string
+  } | null
+  parentLinked: boolean | null
+}
+
+export interface NetworkDeviceProfile {
+  id: string
+  name: string
+  region: string
+  macVersion: string
+  supportsOtaa: boolean
+  supportsClassB: boolean
+  supportsClassC: boolean
+  tenantId: string | null
+}

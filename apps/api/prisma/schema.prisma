@@ -42,6 +42,7 @@ model Tenant {
   alertRules      AlertRule[]
   alerts          Alert[]
   webhooks        Webhook[]
+  networkLink     NetworkLink?
 
   @@index([parentId])
   @@map("tenants")
@@ -419,4 +420,45 @@ model WebhookDelivery {
 
   @@index([webhookId, createdAt(sort: Desc)])
   @@map("webhook_deliveries")
+}
+
+enum NetworkServerKind {
+  CHIRPSTACK
+}
+
+/// Serveur réseau LoRaWAN raccordé à la plateforme (ex. un serveur central et un serveur de laboratoire).
+model NetworkServer {
+  id          String            @id @default(uuid()) @db.Uuid
+  name        String            @unique
+  kind        NetworkServerKind @default(CHIRPSTACK)
+  /// Adresse de l'API gRPC (`hôte:port`, `https://` pour TLS).
+  apiUrl      String            @map("api_url")
+  /// Clé d'API administrateur, chiffrée (AES-256-GCM).
+  apiToken    String            @map("api_token")
+  /// Serveur proposé par défaut au raccordement d'un espace, et source de la supervision des passerelles.
+  isDefault   Boolean           @default(false) @map("is_default")
+  lastCheckAt DateTime?         @map("last_check_at") @db.Timestamptz(3)
+  lastError   String?           @map("last_error")
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  links NetworkLink[]
+
+  @@map("network_servers")
+}
+
+/// Correspondance d'un espace SinusIoT avec un locataire et une application du serveur réseau.
+/// Un espace principal a son propre locataire ; un sous-espace, une application dans celui de son parent.
+model NetworkLink {
+  tenantId              String   @id @map("tenant_id") @db.Uuid
+  networkServerId       String   @map("network_server_id") @db.Uuid
+  externalTenantId      String   @map("external_tenant_id")
+  externalApplicationId String   @map("external_application_id")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  networkServer NetworkServer @relation(fields: [networkServerId], references: [id], onDelete: Restrict)
+
+  @@index([networkServerId])
+  @@map("network_links")
 }

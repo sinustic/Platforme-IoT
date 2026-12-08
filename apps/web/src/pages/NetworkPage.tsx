@@ -52,7 +52,7 @@ export function NetworkPage() {
           <h1>Réseau</h1>
           <p className="muted">
             {!sup.enabled
-              ? 'Serveur réseau non relié : les états ne sont pas mis à jour.'
+              ? 'Aucun serveur réseau par défaut : les états ne sont pas mis à jour. Ajoutez-en un dans Serveurs réseau.'
               : sup.lastError
                 ? `ChirpStack ne répond pas (${sup.lastError}). États de la dernière synchronisation.`
                 : sup.lastSyncAt
@@ -60,16 +60,21 @@ export function NetworkPage() {
                   : 'Première synchronisation en cours.'}
           </p>
         </div>
-        {sup.enabled && (
-          <button
-            type="button"
-            className="button button-quiet"
-            onClick={() => sync.mutate()}
-            disabled={sync.isPending}
-          >
-            {sync.isPending ? 'Actualisation…' : 'Actualiser'}
-          </button>
-        )}
+        <div className="form-actions">
+          <Link className="button button-quiet" to="/reseau/serveurs">
+            Serveurs réseau
+          </Link>
+          {sup.enabled && (
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => sync.mutate()}
+              disabled={sync.isPending}
+            >
+              {sync.isPending ? 'Actualisation…' : 'Actualiser'}
+            </button>
+          )}
+        </div>
       </header>
 
       <dl className="latest network-summary">

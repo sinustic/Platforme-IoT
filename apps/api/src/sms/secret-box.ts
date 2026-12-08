@@ -42,3 +42,9 @@ export function open(sealed: string): string {
     decipher.final(),
   ]).toString('utf8');
 }
+
+/** Masque un secret : seuls les 4 derniers caractères restent visibles. */
+export function mask(secret: string | undefined): string | null {
+  if (!secret) return null;
+  return secret.length <= 8 ? '••••' : `••••${secret.slice(-4)}`;
+}

@@ -251,18 +251,25 @@ function AddDeviceForm({ tenantId, onDone }: { tenantId: string; onDone: () => v
         Réseau
         <select value={source} onChange={(e) => setSource(e.target.value)}>
           <option value="chirpstack">LoRaWAN (ChirpStack)</option>
+          <option value="lns">LoRaWAN (autre serveur réseau)</option>
           <option value="direct">Envoi direct (HTTP, MQTT)</option>
         </select>
       </label>
       <label>
-        {source === 'chirpstack' ? 'DevEUI' : 'Identifiant'}
+        {source === 'direct' ? 'Identifiant' : 'DevEUI'}
         <input
           name="externalId"
           required
-          pattern={source === 'chirpstack' ? '[0-9A-Fa-f]{16}' : '[A-Za-z0-9._:\\-]{1,128}'}
-          placeholder={source === 'chirpstack' ? '16 caractères hexadécimaux' : 'pompe-12'}
+          pattern={source === 'direct' ? '[A-Za-z0-9._:\\-]{1,128}' : '[0-9A-Fa-f]{16}'}
+          placeholder={source === 'direct' ? 'pompe-12' : '16 caractères hexadécimaux'}
         />
       </label>
+      {source === 'lns' && (
+        <p className="form-note muted small">
+          Le serveur réseau envoie les trames de l’objet au format standard LoRaWAN de SinusIoT,
+          avec une clé API de l’espace.
+        </p>
+      )}
       {source === 'chirpstack' && linked && (
         <fieldset className="lorawan-fields">
           <legend>

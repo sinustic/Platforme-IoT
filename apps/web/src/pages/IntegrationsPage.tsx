@@ -115,6 +115,12 @@ export function IntegrationsPage() {
             administrateur.
           </p>
           <p>
+            Un serveur réseau LoRaWAN autre que celui de la plateforme (serveur de TP, TTN,
+            passerelle autonome) envoie ses trames à <code>POST /api/v1/ingest/lorawan</code>, ou en
+            MQTT sur le topic de l’espace, au format standard décrit dans la documentation. Ses
+            objets se déclarent avec le réseau « LoRaWAN (autre serveur réseau) ».
+          </p>
+          <p>
             <a href="/api/docs" target="_blank" rel="noreferrer">
               Ouvrir la documentation de l’API
             </a>

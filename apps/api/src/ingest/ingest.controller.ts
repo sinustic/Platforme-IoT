@@ -54,4 +54,23 @@ export class IngestController {
     });
     return { accepted: result.stored, result, message };
   }
+
+  /**
+   * Trame LoRaWAN d'un serveur réseau tiers (TTN, serveur de TP…), au format
+   * standard SinusIoT, avec la clé API du locataire (`X-API-Key`). L'objet est
+   * déclaré dans SinusIoT avec la source `lns` et son DevEUI.
+   */
+  @Post('lorawan')
+  @HttpCode(202)
+  async lorawan(@CurrentPrincipal() p: Principal, @Body() body: unknown) {
+    if (p.kind !== 'apiKey') {
+      throw new ForbiddenException(
+        'serveur réseau tiers : utiliser une clé API (X-API-Key)',
+      );
+    }
+    const { message, result } = await this.ingest.fromLns(body, {
+      tenantId: p.tenantId,
+    });
+    return { accepted: result.stored, result, message };
+  }
 }

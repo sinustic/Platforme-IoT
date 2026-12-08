@@ -394,6 +394,61 @@ describe('API SinusIoT (e2e)', () => {
         .expect(401);
     });
 
+    it('accepte les trames d’un serveur réseau tiers au format standard', async () => {
+      const a = await tenant('alpha');
+      const b = await tenant('beta');
+      const d = await device(a, 'lns', 'A84041000181C2E1');
+      await device(b, 'lns', 'a84041000181c2e2');
+      const key = await apiKey(a);
+      const frame = {
+        devEui: 'A84041000181C2E1',
+        time: '2026-12-08T09:00:00Z',
+        fCnt: 7,
+        fPort: 2,
+        data: 'AQI=',
+        object: { temperature: 23.5 },
+        rxInfo: [{ gatewayId: '0016c001ff10a235', rssi: -91, snr: 6 }],
+        txInfo: { frequency: 868100000, spreadingFactor: 9 },
+      };
+      await http
+        .post('/api/v1/ingest/lorawan')
+        .set(root)
+        .send(frame)
+        .expect(403);
+      const ok = await http
+        .post('/api/v1/ingest/lorawan')
+        .set({ 'X-API-Key': key['X-API-Key'] })
+        .send(frame)
+        .expect(202);
+      expect(ok.body).toMatchObject({
+        accepted: true,
+        message: { device: { source: 'lns', externalId: 'a84041000181c2e1' } },
+      });
+      // Même trame reçue deux fois (même instant, même compteur) : un seul enregistrement.
+      const again = await http
+        .post('/api/v1/ingest/lorawan')
+        .set({ 'X-API-Key': key['X-API-Key'] })
+        .send(frame)
+        .expect(202);
+      expect(again.body.result).toMatchObject({ duplicate: true });
+      const latest = await http
+        .get(`/api/v1/devices/${d}/measurements/latest`)
+        .set(root)
+        .expect(200);
+      expect(latest.body).toMatchObject([{ name: 'temperature', value: 23.5 }]);
+
+      await http
+        .post('/api/v1/ingest/lorawan')
+        .set({ 'X-API-Key': key['X-API-Key'] })
+        .send({ ...frame, devEui: 'a84041000181c2e2' })
+        .expect(403);
+      await http
+        .post('/api/v1/ingest/lorawan')
+        .set({ 'X-API-Key': key['X-API-Key'] })
+        .send({ devEui: 'a84041000181c2e1' })
+        .expect(400);
+    });
+
     it("n'enregistre plus rien pour un objet désactivé", async () => {
       const t = await tenant('alpha');
       const d = await device(t, 'direct', 'pompe-1');

@@ -21,7 +21,8 @@ export function normalizeExternalId(
   source: string,
   externalId: string,
 ): string {
-  if (source === 'chirpstack') {
+  // Objets LoRaWAN, du ChirpStack de la plateforme ou d'un serveur tiers.
+  if (source === 'chirpstack' || source === 'lns') {
     const devEui = externalId.toLowerCase();
     if (!/^[0-9a-f]{16}$/.test(devEui)) {
       throw new BadRequestException(

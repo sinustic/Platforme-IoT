@@ -1,6 +1,6 @@
 {
   "name": "@sinusiot/api",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "API SinusIoT : objets, ingestion, mesures, alertes",
   "author": "SinusTic",
   "private": true,

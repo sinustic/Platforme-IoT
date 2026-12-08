@@ -7,6 +7,7 @@ import {
 import {
   fromChirpstackUplink,
   fromDirectJson,
+  fromLnsUplink,
   InvalidPayloadError,
   type NormalizedMessage,
 } from '@sinusiot/message-model';
@@ -42,6 +43,11 @@ export class IngestService {
     options: StoreOptions = {},
   ): Promise<IngestResult> {
     return this.accept(() => fromDirectJson(body, protocol), options);
+  }
+
+  /** Trame LoRaWAN d'un serveur réseau tiers, au format standard SinusIoT. */
+  fromLns(body: unknown, options: StoreOptions = {}): Promise<IngestResult> {
+    return this.accept(() => fromLnsUplink(body), options);
   }
 
   private async accept(

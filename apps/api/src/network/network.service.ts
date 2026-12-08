@@ -1,9 +1,16 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  HttpException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import type { Gateway, GatewayState } from '../generated/prisma/client.js';
 import { EmailSender, SmsSender } from '../alerts/senders.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { GatewaySource } from './gateway-source.js';
+import { BadGatewayError } from '../network-servers/network-servers.service.js';
+import { GatewaySource, type GatewayInput } from './gateway-source.js';
 import {
   backOnlineText,
   gatewayState,
@@ -396,6 +403,55 @@ export class NetworkService {
       orderBy: { startedAt: 'desc' },
       take: 100,
     });
+  }
+
+  // --- Gestion des passerelles (opérateur) ---
+
+  /** Crée la passerelle dans le serveur réseau, puis synchronise. */
+  async createGateway(g: GatewayInput) {
+    const id = g.id.toLowerCase();
+    if (await this.prisma.gateway.findUnique({ where: { id } }))
+      throw new ConflictException(`la passerelle ${id} existe déjà`);
+    await this.remote(() => this.source.create({ ...g, id }));
+    await this.sync();
+    return this.get(id);
+  }
+
+  async updateGateway(id: string, g: Partial<Omit<GatewayInput, 'id'>>) {
+    const cur = await this.prisma.gateway.findUnique({
+      where: { id: id.toLowerCase() },
+    });
+    if (!cur) throw new NotFoundException('passerelle introuvable');
+    const next = {
+      id: cur.id,
+      name: g.name ?? cur.name,
+      description:
+        g.description !== undefined ? g.description : cur.description,
+      latitude: g.latitude !== undefined ? g.latitude : cur.latitude,
+      longitude: g.longitude !== undefined ? g.longitude : cur.longitude,
+      altitude: g.altitude,
+    };
+    await this.remote(() => this.source.update(next));
+    await this.sync();
+    return this.get(cur.id);
+  }
+
+  /** Supprime la passerelle du serveur réseau et de la supervision. */
+  async deleteGateway(id: string) {
+    const gwId = await this.assertGateway(id);
+    await this.remote(() => this.source.remove(gwId));
+    await this.prisma.gateway.deleteMany({ where: { id: gwId } });
+  }
+
+  private async remote<T>(fn: () => Promise<T>): Promise<T> {
+    if (!this.source.enabled)
+      throw new ConflictException('aucun serveur réseau par défaut');
+    try {
+      return await fn();
+    } catch (e) {
+      if (e instanceof HttpException) throw e;
+      throw new BadGatewayError((e as Error).message);
+    }
   }
 
   private async assertGateway(id: string): Promise<string> {

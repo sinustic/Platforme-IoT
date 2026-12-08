@@ -8,6 +8,7 @@ describe('MqttIngestService.handle', () => {
   const ingest = {
     fromChirpstack: vi.fn().mockResolvedValue({}),
     fromDirect: vi.fn().mockResolvedValue({}),
+    fromLns: vi.fn().mockResolvedValue({}),
   };
   const prisma = {
     tenant: {
@@ -38,6 +39,16 @@ describe('MqttIngestService.handle', () => {
       'mqtt',
       { tenantId: 't-alpha' },
     );
+  });
+
+  it('confie une trame LoRaWAN au format standard au connecteur des serveurs tiers', async () => {
+    const frame = { devEui: 'a84041000181c2e1', object: { t: 21 } };
+    await service.handle(
+      'sinusiot/alpha/up/a84041000181c2e1',
+      Buffer.from(JSON.stringify(frame)),
+    );
+    expect(ingest.fromLns).toHaveBeenCalledWith(frame, { tenantId: 't-alpha' });
+    expect(ingest.fromDirect).not.toHaveBeenCalled();
   });
 
   it('ignore un locataire inconnu', async () => {

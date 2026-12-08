@@ -1,6 +1,6 @@
 # Intégration ChirpStack (jalon 9)
 
-Note d'architecture. Statut : partie 9a réalisée ; 9b à 9d à venir.
+Note d'architecture. Statut : parties 9a à 9c réalisées ; 9d (options) à venir.
 
 ## Ce qui existe déjà
 
@@ -58,3 +58,9 @@ Aujourd'hui, un objet LoRaWAN se déclare deux fois : dans ChirpStack (DevEUI, c
 - Rapprochement (à la demande et toutes les heures) et import des objets déjà présents dans ChirpStack, dans la limite des quotas.
 - Seuls les objets créés ou importés par SinusIoT (`network_managed`) sont modifiés dans ChirpStack.
 - API : voir [objets LoRaWAN](../03-api/objets-lorawan.md).
+
+## Réalisé en 9c
+
+- Passerelles créées, modifiées et supprimées depuis SinusIoT (opérateur), dans le serveur par défaut. Elles vont dans un locataire ChirpStack dédié, partagé par tous les espaces, créé au premier besoin (`network_servers.gateway_tenant_id`). La modification part de la passerelle existante et garde ses autres réglages.
+- Format standard pour les serveurs réseau tiers : `POST /ingest/lorawan` avec une clé API de l'espace, ou MQTT sur le topic de l'espace (charge avec `devEui`). Les objets ont la source `lns` ; doublons éliminés par `messageId` ou `time` + `fCnt`. Voir [ingestion](../03-api/ingestion.md).
+- Le format reprend les noms de champs de ChirpStack (`devEui`, `fCnt`, `object`, `rxInfo`, `txInfo`) : un serveur de TP basé sur ChirpStack ou un convertisseur depuis TTN s'écrit en quelques lignes.

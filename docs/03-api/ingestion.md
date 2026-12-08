@@ -42,6 +42,37 @@ Envoi direct sans serveur réseau : objets cellulaires, passerelles industrielle
 
 `deviceId` : 1 à 128 caractères parmi lettres, chiffres, `.` `_` `:` `-`. Les mesures imbriquées sont aplaties (`battery.voltage`). Les tableaux et valeurs nulles sont ignorés.
 
+## `POST /ingest/lorawan`
+
+Trames d'un **serveur réseau LoRaWAN tiers** (autre que le ChirpStack de la plateforme : serveur de TP, TTN, passerelle avec serveur intégré), au format standard SinusIoT. Exige une clé API du locataire (`X-API-Key`). L'objet est déclaré dans SinusIoT avec la source `lns` et son DevEUI ; un objet d'un autre locataire ou inconnu est refusé (`403`).
+
+```json
+{
+  "devEui": "a84041000181c2e1",
+  "time": "2027-01-15T08:00:00Z",
+  "messageId": "facultatif, identifiant unique de la trame",
+  "fCnt": 42,
+  "fPort": 2,
+  "data": "AQIDBA==",
+  "object": { "temperature": 21.5, "battery": { "voltage": 3.6 } },
+  "rxInfo": [{ "gatewayId": "0016c001ff10a235", "rssi": -87, "snr": 7.5 }],
+  "txInfo": { "frequency": 868100000, "spreadingFactor": 7, "dataRate": 5 }
+}
+```
+
+| Champ | Obligatoire | Rôle |
+| --- | --- | --- |
+| `devEui` | oui | 16 caractères hexadécimaux, casse indifférente |
+| `object` | `object` ou `data` | Valeurs décodées par le serveur réseau ; aplaties comme pour l'envoi direct |
+| `data` | `object` ou `data` | Charge utile brute en base64, conservée telle quelle |
+| `time` | non | Instant de réception par le réseau (ISO 8601) ; à défaut, l'instant d'arrivée |
+| `messageId` | non | Élimine les doublons. À défaut, `time` + `fCnt` servent de clé : la même trame relayée deux fois n'est stockée qu'une fois |
+| `fCnt`, `fPort` | non | Compteur de trames et port applicatif |
+| `rxInfo` | non | Passerelles qui ont reçu la trame, avec RSSI (dBm) et SNR (dB) |
+| `txInfo` | non | Fréquence (Hz), facteur d'étalement, débit |
+
+La même trame peut être publiée en MQTT sur `sinusiot/{slug}/up/{devEui}` : une charge qui contient `devEui` est lue dans ce format.
+
 ## MQTT
 
 Si `MQTT_URL` est défini, l'API se connecte au broker avec le compte `sinusiot-api` et s'abonne (abonnements partagés `$share/sinusiot/…`, QoS 1) à :
@@ -49,7 +80,7 @@ Si `MQTT_URL` est défini, l'API se connecte au broker avec le compte `sinusiot-
 | Topic | Contenu |
 | --- | --- |
 | `application/+/device/+/event/up` | Événements « up » de l'intégration MQTT de ChirpStack (JSON) |
-| `sinusiot/{slug}/up/{deviceId}` | Envoi direct d'un locataire : même JSON que `POST /ingest/direct`, `deviceId` facultatif |
+| `sinusiot/{slug}/up/{deviceId}` | Envoi direct d'un locataire : même JSON que `POST /ingest/direct`, `deviceId` facultatif. Une charge avec `devEui` est une trame LoRaWAN au format standard (`POST /ingest/lorawan`) |
 
 Le broker refuse les connexions anonymes. Un objet ou une passerelle publie avec un compte MQTT de son locataire, créé par un admin (`POST /tenants/:id/mqtt-credentials`, voir [authentification.md](authentification.md)). Ce compte ne peut publier que sous le `slug` de son locataire, et l'API ne stocke que les mesures des objets de ce locataire.
 

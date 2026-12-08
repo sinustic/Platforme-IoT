@@ -85,6 +85,28 @@ export class NetworkServersService implements OnModuleInit, OnModuleDestroy {
     return this.current;
   }
 
+  /**
+   * Serveur par défaut et locataire de ses passerelles, pour créer une
+   * passerelle. Le locataire est créé au premier besoin.
+   */
+  async gatewayHome(): Promise<{ driver: NetworkDriver; tenantId: string }> {
+    const server = await this.prisma.networkServer.findFirst({
+      where: { isDefault: true },
+    });
+    if (!server) throw new ConflictException('aucun serveur réseau par défaut');
+    const driver = this.driverFor(server);
+    if (server.gatewayTenantId)
+      return { driver, tenantId: server.gatewayTenantId };
+    const tenantId = await this.remote(() =>
+      driver.createGatewayTenant('Passerelles du réseau (SinusIoT)'),
+    );
+    await this.prisma.networkServer.update({
+      where: { id: server.id },
+      data: { gatewayTenantId: tenantId },
+    });
+    return { driver, tenantId };
+  }
+
   private async refreshDefault() {
     const server = await this.prisma.networkServer.findFirst({
       where: { isDefault: true },

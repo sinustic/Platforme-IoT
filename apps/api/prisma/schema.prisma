@@ -43,6 +43,7 @@ model Tenant {
   alerts          Alert[]
   webhooks        Webhook[]
   networkLink     NetworkLink?
+  fuotaCampaigns  FuotaCampaign[]
 
   @@index([parentId])
   @@map("tenants")
@@ -434,23 +435,24 @@ enum NetworkServerKind {
 
 /// Serveur réseau LoRaWAN raccordé à la plateforme (ex. un serveur central et un serveur de laboratoire).
 model NetworkServer {
-  id          String            @id @default(uuid()) @db.Uuid
-  name        String            @unique
-  kind        NetworkServerKind @default(CHIRPSTACK)
+  id              String            @id @default(uuid()) @db.Uuid
+  name            String            @unique
+  kind            NetworkServerKind @default(CHIRPSTACK)
   /// Adresse de l'API gRPC (`hôte:port`, `https://` pour TLS).
-  apiUrl      String            @map("api_url")
+  apiUrl          String            @map("api_url")
   /// Clé d'API administrateur, chiffrée (AES-256-GCM).
-  apiToken    String            @map("api_token")
+  apiToken        String            @map("api_token")
   /// Serveur proposé par défaut au raccordement d'un espace, et source de la supervision des passerelles.
-  isDefault   Boolean           @default(false) @map("is_default")
-  lastCheckAt DateTime?         @map("last_check_at") @db.Timestamptz(3)
-  lastError   String?           @map("last_error")
+  isDefault       Boolean           @default(false) @map("is_default")
+  lastCheckAt     DateTime?         @map("last_check_at") @db.Timestamptz(3)
+  lastError       String?           @map("last_error")
   /// Locataire du serveur qui reçoit les passerelles créées par SinusIoT (créé au premier besoin).
-  gatewayTenantId String?       @map("gateway_tenant_id")
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  gatewayTenantId String?           @map("gateway_tenant_id")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  links NetworkLink[]
+  links          NetworkLink[]
+  fuotaCampaigns FuotaCampaign[]
 
   @@map("network_servers")
 }
@@ -472,4 +474,30 @@ model NetworkLink {
 
   @@index([networkServerId])
   @@map("network_links")
+}
+
+/// Campagne de mise à jour du micrologiciel par radio (FUOTA), exécutée par le serveur réseau.
+model FuotaCampaign {
+  id                String    @id @default(uuid()) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  networkServerId   String    @map("network_server_id") @db.Uuid
+  /// Identifiant de la campagne dans le serveur réseau.
+  externalId        String    @map("external_id")
+  name              String
+  deviceProfileId   String    @map("device_profile_id")
+  firmwareName      String    @map("firmware_name")
+  firmwareSize      Int       @map("firmware_size")
+  firmwareSha256    String    @map("firmware_sha256")
+  multicastClass    String    @map("multicast_class")
+  redundancyPercent Int       @map("redundancy_percent")
+  deviceIds         String[]  @map("device_ids") @db.Uuid
+  createdById       String?   @map("created_by_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt         DateTime? @map("started_at") @db.Timestamptz(3)
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  networkServer NetworkServer @relation(fields: [networkServerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("fuota_campaigns")
 }

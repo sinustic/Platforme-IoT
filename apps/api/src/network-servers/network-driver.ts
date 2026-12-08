@@ -5,6 +5,8 @@ import {
   type CsDevice,
   type CsDeviceInput,
   type CsDeviceProfile,
+  type CsFuotaInput,
+  type CsFuotaState,
   type CsGateway,
   type CsGatewayInput,
   type CsTrafficPoint,
@@ -15,6 +17,8 @@ export type NetworkDevice = CsDevice;
 export type NetworkDeviceInput = CsDeviceInput;
 export type NetworkActivation = CsActivation;
 export type NetworkGateway = CsGateway;
+export type NetworkFuotaInput = CsFuotaInput;
+export type NetworkFuotaState = CsFuotaState;
 export type NetworkGatewayInput = CsGatewayInput;
 export type NetworkTrafficPoint = CsTrafficPoint;
 
@@ -40,6 +44,13 @@ export interface NetworkDriver {
   setDeviceKey(devEui: string, appKey: string): Promise<void>;
   getActivation(devEui: string): Promise<NetworkActivation | null>;
   listDevices(applicationId: string): Promise<NetworkDevice[]>;
+  deviceProfileFuota(
+    id: string,
+  ): Promise<{ region: string; supportsFuota: boolean } | null>;
+  createFuota(f: NetworkFuotaInput): Promise<string>;
+  startFuota(id: string): Promise<void>;
+  deleteFuota(id: string): Promise<boolean>;
+  getFuota(id: string): Promise<NetworkFuotaState | null>;
   listGateways(): Promise<NetworkGateway[]>;
   createGatewayTenant(name: string): Promise<string>;
   createGateway(g: NetworkGatewayInput): Promise<void>;

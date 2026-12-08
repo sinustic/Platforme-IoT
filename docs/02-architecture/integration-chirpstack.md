@@ -1,6 +1,6 @@
 # Intégration ChirpStack (jalon 9)
 
-Note d'architecture. Statut : parties 9a à 9c réalisées ; 9d en cours (géolocalisation faite, FUOTA à venir).
+Note d'architecture. Statut : jalon réalisé (9a à 9d).
 
 ## Ce qui existe déjà
 
@@ -70,5 +70,5 @@ Aujourd'hui, un objet LoRaWAN se déclare deux fois : dans ChirpStack (DevEUI, c
 Constats (ChirpStack 4.20, décembre 2026) :
 
 - **Géolocalisation.** L'intégration LoRa Cloud a été retirée de ChirpStack en 4.14, à la fermeture du service par Semtech. ChirpStack transmet pour chaque trame la position, le RSSI, le SNR et, si la passerelle le permet, l'horodatage fin des passerelles : la géolocalisation se fait donc côté application. **Réalisé** : SinusIoT estime la position d'après le RSSI des passerelles placées (barycentre pondéré), sans service externe. Une géolocalisation par différence de temps d'arrivée (TDOA, précision de l'ordre de 100 m) demandera des passerelles à horodatage fin (SX1303 avec GPS) : à envisager quand le réseau en aura au moins trois par zone.
-- **FUOTA.** Intégrée à ChirpStack depuis 4.12 (TS003, TS004, TS005), avec une API gRPC `FuotaService` : déploiement par profil d'objet, multicast classe C ou B, fragmentation avec redondance. **À faire** : piloter ces déploiements depuis SinusIoT (envoi du micrologiciel, choix des objets, suivi).
+- **FUOTA.** Intégrée à ChirpStack depuis 4.12 (TS003, TS004, TS005), avec une API gRPC `FuotaService` : déploiement par profil d'objet, multicast classe C ou B, fragmentation avec redondance. **Réalisé** : SinusIoT prépare les campagnes (fichier, profil, objets créés depuis SinusIoT, classe, redondance), les lance, les suit objet par objet et les supprime ; voir [Objets LoRaWAN](../03-api/objets-lorawan.md#mises-à-jour-par-radio-fuota).
 - **Packet Broker.** ChirpStack ne s'y raccorde pas : il propose l'itinérance passive (LoRaWAN Backend Interfaces, NetID secondaires depuis 4.17). L'échange de trafic avec d'autres réseaux passe donc par des accords d'itinérance entre opérateurs, qui supposent un NetID attribué par la LoRa Alliance. C'est un sujet d'exploitation et de contrats, pas de développement : rien à coder dans SinusIoT tant qu'aucun accord n'est en vue.

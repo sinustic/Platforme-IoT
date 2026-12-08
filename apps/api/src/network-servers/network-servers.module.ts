@@ -5,10 +5,11 @@ import {
   TenantNetworkController,
 } from './network-servers.controller.js';
 import { NetworkServersService } from './network-servers.service.js';
+import { LorawanDevicesService } from './lorawan-devices.service.js';
 
 @Module({
   controllers: [NetworkServersController, TenantNetworkController],
-  providers: [NetworkServersService, NetworkDrivers],
-  exports: [NetworkServersService],
+  providers: [NetworkServersService, NetworkDrivers, LorawanDevicesService],
+  exports: [NetworkServersService, LorawanDevicesService],
 })
 export class NetworkServersModule {}

@@ -5,65 +5,11 @@ import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { hashPassword } from './../src/auth/password.js';
 import { configureApp } from './../src/configure-app.js';
-import {
-  NetworkDrivers,
-  type NetworkDeviceProfile,
-  type NetworkDriver,
-} from './../src/network-servers/network-driver.js';
+import { NetworkDrivers } from './../src/network-servers/network-driver.js';
+import { FakeNetwork, TOKEN } from './fake-network.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
 const PASSWORD = 'mot-de-passe-admin-123';
-const TOKEN = 'cle-api-chirpstack-de-test-0123456789';
-
-/** Serveur réseau simulé, partagé par toutes les connexions ouvertes. */
-class FakeNetwork {
-  tenants = new Map<string, string>();
-  applications = new Map<string, { tenantId: string; name: string }>();
-  profiles: NetworkDeviceProfile[] = [];
-  rejectToken = false;
-  down = false;
-  private n = 0;
-
-  driver(url: string, token: string): NetworkDriver {
-    const guard = () => {
-      if (this.down) throw new Error(`${url} injoignable`);
-      if (this.rejectToken || token !== TOKEN) throw new Error('clé refusée');
-    };
-    return {
-      countTenants: () => {
-        guard();
-        return Promise.resolve(this.tenants.size);
-      },
-      createTenant: (name) => {
-        guard();
-        const id = `t-${++this.n}`;
-        this.tenants.set(id, name);
-        return Promise.resolve(id);
-      },
-      tenantExists: (id) => Promise.resolve(this.tenants.has(id)),
-      createApplication: (tenantId, name) => {
-        guard();
-        if (!this.tenants.has(tenantId)) throw new Error('locataire inconnu');
-        const id = `a-${++this.n}`;
-        this.applications.set(id, { tenantId, name });
-        return Promise.resolve(id);
-      },
-      applicationExists: (id) => Promise.resolve(this.applications.has(id)),
-      listDeviceProfiles: (tenantId) => {
-        guard();
-        return Promise.resolve(
-          this.profiles.filter(
-            (p) => p.tenantId === null || p.tenantId === tenantId,
-          ),
-        );
-      },
-      listGateways: () => Promise.resolve([]),
-      gatewayTraffic: () => Promise.resolve([]),
-      close: () => undefined,
-    };
-  }
-}
-
 describe('Serveurs réseau et raccordement des espaces (e2e)', () => {
   let app: INestApplication<App>;
   let http: ReturnType<typeof request>;
@@ -92,13 +38,7 @@ describe('Serveurs réseau et raccordement des espaces (e2e)', () => {
     await prisma.$executeRawUnsafe(
       'TRUNCATE network_links, network_servers, devices, api_keys, memberships, users, tenants CASCADE',
     );
-    Object.assign(net, {
-      tenants: new Map(),
-      applications: new Map(),
-      profiles: [],
-      rejectToken: false,
-      down: false,
-    });
+    net.reset();
     await prisma.user.create({
       data: {
         email: 'root@exemple.test',

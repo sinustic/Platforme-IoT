@@ -1,6 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
-import type { Alert, DeviceOverview, NetworkOverview } from './types'
+import type {
+  Alert,
+  DeviceOverview,
+  NetworkDeviceProfile,
+  NetworkLinkState,
+  NetworkOverview,
+} from './types'
 
 /** Objets du locataire avec dernières valeurs et signal (liste et carte). */
 export function useOverview(tenantId: string) {
@@ -28,4 +34,27 @@ export function useNetwork(enabled = true) {
     refetchInterval: 30_000,
     enabled,
   })
+}
+
+/** Raccordement de l'espace au réseau LoRaWAN. */
+export function useTenantNetwork(tenantId: string) {
+  return useQuery({
+    queryKey: ['tenant-network', tenantId],
+    queryFn: () => api<NetworkLinkState>(`/tenants/${tenantId}/network`),
+  })
+}
+
+/** Profils d'objets utilisables par l'espace (espace raccordé seulement). */
+export function useDeviceProfiles(tenantId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['tenant-network', tenantId, 'profiles'],
+    queryFn: () => api<NetworkDeviceProfile[]>(`/tenants/${tenantId}/network/device-profiles`),
+    enabled,
+  })
+}
+
+/** Clé OTAA aléatoire de 128 bits, en hexadécimal. */
+export function randomAppKey(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
 }

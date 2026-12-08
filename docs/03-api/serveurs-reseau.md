@@ -24,7 +24,7 @@ Rôle : opérateur de la plateforme.
 
 | Route | Rôle |
 | --- | --- |
-| `GET /tenants/:id/network` | lecteur de l'espace : `{ linked, isSubtenant, parentLinked, link: { networkServer, externalTenantId, externalApplicationId } }` |
+| `GET /tenants/:id/network` | lecteur de l'espace : `{ linked, isSubtenant, parentLinked, link: { networkServer, externalTenantId, externalApplicationId, driftCount, reconciledAt } }` |
 | `PUT /tenants/:id/network` `{ networkServerId? }` | espace principal : opérateur de la plateforme (serveur par défaut si absent). Sous-espace : administrateur du parent, une fois le parent raccordé |
 | `DELETE /tenants/:id/network` | opérateur de la plateforme ; détache l'espace et ses sous-espaces dans SinusIoT, sans rien supprimer dans ChirpStack |
 | `GET /tenants/:id/network/device-profiles` | opérateur de l'espace : profils utilisables (ceux du locataire ChirpStack et les globaux) |
@@ -47,3 +47,5 @@ Les profils (région, version LoRaWAN, OTAA ou ABP, classe) sont gérés dans Ch
 
 - **Réseau, Serveurs réseau** (opérateur) : ajout avec vérification, test de connexion, choix du serveur par défaut, profils globaux.
 - **Espace, Réseau LoRaWAN** : état du raccordement, bouton « Raccorder au réseau » (opérateur), profils disponibles.
+
+Pour créer les objets LoRaWAN depuis SinusIoT, voir [objets LoRaWAN](objets-lorawan.md).

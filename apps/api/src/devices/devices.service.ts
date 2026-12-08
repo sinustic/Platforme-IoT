@@ -9,6 +9,7 @@ import {
   fromStoredValue,
   type StoredValue,
 } from '../measurements/measurement-values.js';
+import { LorawanDevicesService } from '../network-servers/lorawan-devices.service.js';
 import { CreateDeviceDto, UpdateDeviceDto } from './device.dto.js';
 import { summarizeSignal } from './signal.js';
 
@@ -34,7 +35,10 @@ export function normalizeExternalId(
 
 @Injectable()
 export class DevicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly lorawan: LorawanDevicesService,
+  ) {}
 
   async create(tenantId: string, dto: CreateDeviceDto) {
     const tenant = await this.prisma.tenant.findUnique({
@@ -43,6 +47,7 @@ export class DevicesService {
     if (!tenant) throw new NotFoundException('locataire introuvable');
     await this.assertQuota(tenant);
 
+    const { lorawan, ...fields } = dto;
     const externalId = normalizeExternalId(dto.source, dto.externalId);
     const existing = await this.prisma.device.findUnique({
       where: { source_externalId: { source: dto.source, externalId } },
@@ -53,9 +58,32 @@ export class DevicesService {
       );
     }
 
-    const device = await this.prisma.device.create({
-      data: { ...dto, externalId, tenantId },
-    });
+    const save = (extra: object = {}) =>
+      this.prisma.device.create({
+        data: { ...fields, externalId, tenantId, ...extra },
+      });
+    let device;
+    if (lorawan) {
+      if (dto.source !== 'chirpstack')
+        throw new BadRequestException(
+          'paramètres LoRaWAN réservés aux objets de source chirpstack',
+        );
+      // Une seule saisie : l'objet et sa clé sont créés dans le serveur réseau,
+      // puis dans SinusIoT ; un échec ne laisse rien d'un côté ni de l'autre.
+      device = await this.lorawan.provision(
+        tenantId,
+        { devEui: externalId, name: dto.name },
+        lorawan,
+        () =>
+          save({
+            networkManaged: true,
+            networkProfileId: lorawan.deviceProfileId,
+            joinEui: lorawan.joinEui?.toLowerCase() ?? null,
+          }),
+      );
+    } else {
+      device = await save();
+    }
     // L'objet n'est plus inconnu : on efface sa trace d'attente.
     await this.prisma.unknownDevice.deleteMany({
       where: { source: dto.source, externalId },
@@ -67,7 +95,7 @@ export class DevicesService {
    * Quotas d'objets : celui de l'espace lui-même, puis celui du parent,
    * qui couvre le parent et tous ses sous-espaces.
    */
-  private async assertQuota(tenant: {
+  async assertQuota(tenant: {
     id: string;
     parentId: string | null;
     maxDevices: number | null;
@@ -169,13 +197,51 @@ export class DevicesService {
   }
 
   async update(id: string, dto: UpdateDeviceDto) {
-    await this.get(id);
-    return this.prisma.device.update({ where: { id }, data: dto });
+    const before = await this.get(id);
+    const { lorawan, ...fields } = dto;
+    if (lorawan && !before.networkManaged)
+      throw new ConflictException(
+        'objet non géré par SinusIoT dans le serveur réseau',
+      );
+    const data = {
+      ...fields,
+      ...(lorawan?.deviceProfileId
+        ? { networkProfileId: lorawan.deviceProfileId }
+        : {}),
+      ...(lorawan && lorawan.joinEui !== undefined
+        ? { joinEui: lorawan.joinEui?.toLowerCase() ?? null }
+        : {}),
+    };
+    // Nom, activation, profil, JoinEUI : le serveur réseau d'abord ; s'il
+    // refuse, rien ne change dans SinusIoT.
+    if (
+      before.networkManaged &&
+      (fields.name !== undefined || fields.enabled !== undefined || lorawan)
+    )
+      await this.lorawan.push(
+        { ...before, ...data },
+        !!lorawan?.deviceProfileId &&
+          lorawan.deviceProfileId !== before.networkProfileId,
+      );
+    return this.prisma.device.update({ where: { id }, data });
   }
 
+  /** Supprime l'objet ; un objet géré par SinusIoT est aussi retiré du serveur réseau. */
   async remove(id: string) {
-    await this.get(id);
+    const device = await this.get(id);
+    await this.lorawan.unprovision(device);
     await this.prisma.device.delete({ where: { id } });
+  }
+
+  /** Importe des objets de l'application ChirpStack de l'espace, dans la limite des quotas. */
+  async importLorawan(tenantId: string, devEuis: string[]) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+    });
+    if (!tenant) throw new NotFoundException('locataire introuvable');
+    return this.lorawan.import(tenantId, devEuis, () =>
+      this.assertQuota(tenant),
+    );
   }
 
   listUnknown() {

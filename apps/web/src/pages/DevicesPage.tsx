@@ -13,7 +13,7 @@ import {
 } from '../lib/device-state'
 import { formatAgo, formatValue, measurementLabel } from '../lib/format'
 import { canAct, useSession } from '../lib/session'
-import { useOverview } from '../lib/queries'
+import { randomAppKey, useDeviceProfiles, useOverview, useTenantNetwork } from '../lib/queries'
 
 const FILTERS: Array<DeviceState | 'all'> = ['all', 'active', 'silent', 'never', 'disabled']
 const HIDDEN_IN_SUMMARY = /^batt/i
@@ -180,21 +180,66 @@ export function DevicesPage() {
 
 function AddDeviceForm({ tenantId, onDone }: { tenantId: string; onDone: () => void }) {
   const client = useQueryClient()
+  const [source, setSource] = useState('chirpstack')
+  const network = useTenantNetwork(tenantId)
+  const linked = network.data?.linked === true
+  const profiles = useDeviceProfiles(tenantId, linked)
+  const otaa = (profiles.data ?? []).filter((p) => p.supportsOtaa)
+  // Espace raccordé : SinusIoT crée aussi l'objet dans le serveur réseau.
+  const [inNetwork, setInNetwork] = useState(true)
+  const [appKey, setAppKey] = useState('')
+  const [created, setCreated] = useState<{ name: string; appKey: string } | null>(null)
+  const provision = source === 'chirpstack' && linked && inNetwork
+
   const create = useMutation({
-    mutationFn: (body: object) =>
+    mutationFn: (body: { name: string }) =>
       api(`/tenants/${tenantId}/devices`, { method: 'POST', body: JSON.stringify(body) }),
-    onSuccess: () => {
+    onSuccess: (_d, body) => {
       void client.invalidateQueries({ queryKey: ['overview', tenantId] })
-      onDone()
+      if (provision) {
+        // La clé n'est conservée que par le serveur réseau : on la montre une fois.
+        setCreated({ name: body.name, appKey })
+        setAppKey('')
+      } else onDone()
     },
   })
-  const [source, setSource] = useState('chirpstack')
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
-    create.mutate({ name: f.get('name'), source, externalId: f.get('externalId') })
+    const name = String(f.get('name'))
+    const joinEui = String(f.get('joinEui') ?? '').trim()
+    create.mutate({
+      name,
+      source,
+      externalId: f.get('externalId'),
+      ...(provision
+        ? {
+            lorawan: {
+              deviceProfileId: f.get('deviceProfileId'),
+              appKey,
+              ...(joinEui ? { joinEui } : {}),
+            },
+          }
+        : {}),
+    } as { name: string })
   }
+
+  if (created)
+    return (
+      <div className="panel add-device" role="status">
+        <p className="form-note">
+          <strong>{created.name}</strong> est créé dans SinusIoT et dans le serveur réseau. Notez
+          son AppKey pour la programmer dans l’objet : SinusIoT ne la conserve pas.
+        </p>
+        <p className="form-note">
+          <code className="ident">{created.appKey}</code>
+        </p>
+        <button className="button" type="button" onClick={onDone}>
+          Terminé
+        </button>
+      </div>
+    )
 
   return (
     <form className="panel add-device" onSubmit={submit}>
@@ -218,8 +263,79 @@ function AddDeviceForm({ tenantId, onDone }: { tenantId: string; onDone: () => v
           placeholder={source === 'chirpstack' ? '16 caractères hexadécimaux' : 'pompe-12'}
         />
       </label>
-      <button className="button" type="submit" disabled={create.isPending}>
-        Ajouter l’objet
+      {source === 'chirpstack' && linked && (
+        <fieldset className="lorawan-fields">
+          <legend>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={inNetwork}
+                onChange={(e) => setInNetwork(e.target.checked)}
+              />
+              Créer aussi l’objet dans le serveur réseau
+            </label>
+          </legend>
+          {inNetwork ? (
+            otaa.length === 0 ? (
+              <p className="form-note muted small">
+                {profiles.isPending
+                  ? 'Chargement des profils…'
+                  : 'Aucun profil OTAA disponible : l’opérateur de la plateforme doit en créer un.'}
+              </p>
+            ) : (
+              <>
+                <label className="profile-field">
+                  Profil d’objet
+                  <select name="deviceProfileId" required>
+                    {otaa.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>
+                    JoinEUI <span className="muted small">(facultatif)</span>
+                  </span>
+                  <input name="joinEui" pattern="[0-9A-Fa-f]{16}" placeholder="0000000000000000" />
+                </label>
+                <label className="key-field">
+                  AppKey
+                  <span className="key-input">
+                    <input
+                      required
+                      value={appKey}
+                      onChange={(e) => setAppKey(e.target.value.trim())}
+                      pattern="[0-9A-Fa-f]{32}"
+                      placeholder="32 caractères hexadécimaux"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <button
+                      type="button"
+                      className="button button-quiet"
+                      onClick={() => setAppKey(randomAppKey())}
+                    >
+                      Générer
+                    </button>
+                  </span>
+                </label>
+              </>
+            )
+          ) : (
+            <p className="form-note muted small">
+              L’objet doit déjà exister dans l’application de l’espace sur le serveur réseau.
+            </p>
+          )}
+        </fieldset>
+      )}
+      <button
+        className="button"
+        type="submit"
+        disabled={create.isPending || (provision && otaa.length === 0)}
+      >
+        {create.isPending ? 'Création…' : 'Ajouter l’objet'}
       </button>
       {create.isError && (
         <p className="form-error" role="alert">

@@ -1,6 +1,8 @@
 import { credentials, Metadata, type ChannelCredentials } from '@grpc/grpc-js';
 import applicationGrpc from '@chirpstack/chirpstack-api/api/application_grpc_pb.js';
 import applicationPb from '@chirpstack/chirpstack-api/api/application_pb.js';
+import deviceGrpc from '@chirpstack/chirpstack-api/api/device_grpc_pb.js';
+import devicePb from '@chirpstack/chirpstack-api/api/device_pb.js';
 import deviceProfileGrpc from '@chirpstack/chirpstack-api/api/device_profile_grpc_pb.js';
 import deviceProfilePb from '@chirpstack/chirpstack-api/api/device_profile_pb.js';
 import gatewayGrpc from '@chirpstack/chirpstack-api/api/gateway_grpc_pb.js';
@@ -51,6 +53,37 @@ export interface CsDeviceProfile {
   tenantId: string | null;
 }
 
+/** Objet LoRaWAN tel que ChirpStack le connaît. */
+export interface CsDevice {
+  devEui: string;
+  name: string;
+  description: string;
+  applicationId: string;
+  deviceProfileId: string;
+  deviceProfileName?: string;
+  joinEui: string | null;
+  disabled: boolean;
+  lastSeenAt: Date | null;
+}
+
+export interface CsDeviceInput {
+  devEui: string;
+  name: string;
+  description?: string;
+  applicationId: string;
+  deviceProfileId: string;
+  joinEui?: string | null;
+  disabled?: boolean;
+}
+
+export interface CsActivation {
+  devAddr: string;
+  fCntUp: number;
+}
+
+/** Codes gRPC utiles. */
+export const GRPC_NOT_FOUND = 5;
+
 /** Erreur renvoyée par ChirpStack, avec un message lisible. */
 export class ChirpstackError extends Error {
   constructor(
@@ -84,6 +117,7 @@ export class ChirpstackClient {
   private readonly gateways: InstanceType<
     typeof gatewayGrpc.GatewayServiceClient
   >;
+  private readonly devices: InstanceType<typeof deviceGrpc.DeviceServiceClient>;
 
   constructor(url: string, token: string) {
     const secure = url.startsWith('https://');
@@ -101,6 +135,7 @@ export class ChirpstackClient {
       creds,
     );
     this.gateways = new gatewayGrpc.GatewayServiceClient(target, creds);
+    this.devices = new deviceGrpc.DeviceServiceClient(target, creds);
     this.meta.set('authorization', `Bearer ${token}`);
   }
 
@@ -110,6 +145,7 @@ export class ChirpstackClient {
       this.applications,
       this.profiles,
       this.gateways,
+      this.devices,
     ])
       c.close();
   }
@@ -249,6 +285,148 @@ export class ChirpstackClient {
       }
     }
     return out;
+  }
+
+  // --- Objets ---
+
+  private deviceMessage(d: CsDeviceInput) {
+    const m = new devicePb.Device();
+    m.setDevEui(d.devEui);
+    m.setName(d.name);
+    m.setDescription(d.description ?? '');
+    m.setApplicationId(d.applicationId);
+    m.setDeviceProfileId(d.deviceProfileId);
+    m.setJoinEui(d.joinEui ?? '0000000000000000');
+    m.setIsDisabled(d.disabled ?? false);
+    return m;
+  }
+
+  async createDevice(d: CsDeviceInput): Promise<void> {
+    const req = new devicePb.CreateDeviceRequest();
+    req.setDevice(this.deviceMessage(d));
+    await this.call((m, o, cb) => this.devices.create(req, m, o, cb));
+  }
+
+  async updateDevice(d: CsDeviceInput): Promise<void> {
+    const req = new devicePb.UpdateDeviceRequest();
+    req.setDevice(this.deviceMessage(d));
+    await this.call((m, o, cb) => this.devices.update(req, m, o, cb));
+  }
+
+  /** Supprime l'objet ; true s'il existait. */
+  async deleteDevice(devEui: string): Promise<boolean> {
+    const req = new devicePb.DeleteDeviceRequest();
+    req.setDevEui(devEui);
+    try {
+      await this.call((m, o, cb) => this.devices.delete(req, m, o, cb));
+      return true;
+    } catch (e) {
+      if (e instanceof ChirpstackError && e.code === GRPC_NOT_FOUND)
+        return false;
+      throw e;
+    }
+  }
+
+  async getDevice(devEui: string): Promise<CsDevice | null> {
+    const req = new devicePb.GetDeviceRequest();
+    req.setDevEui(devEui);
+    try {
+      const res = await this.call<devicePb.GetDeviceResponse>((m, o, cb) =>
+        this.devices.get(req, m, o, cb),
+      );
+      const d = res.getDevice()!;
+      const join = d.getJoinEui();
+      return {
+        devEui: d.getDevEui().toLowerCase(),
+        name: d.getName(),
+        description: d.getDescription(),
+        applicationId: d.getApplicationId(),
+        deviceProfileId: d.getDeviceProfileId(),
+        joinEui: join && !/^0+$/.test(join) ? join.toLowerCase() : null,
+        disabled: d.getIsDisabled(),
+        lastSeenAt: res.getLastSeenAt()?.toDate() ?? null,
+      };
+    } catch (e) {
+      if (e instanceof ChirpstackError && e.code === GRPC_NOT_FOUND)
+        return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Clé OTAA. En LoRaWAN 1.0.x, ChirpStack attend l'AppKey dans le champ
+   * NwkKey ; elle est aussi mise dans AppKey pour les objets 1.1.
+   */
+  async setDeviceKey(devEui: string, appKey: string): Promise<void> {
+    const keys = new devicePb.DeviceKeys();
+    keys.setDevEui(devEui);
+    keys.setNwkKey(appKey);
+    keys.setAppKey(appKey);
+    // ChirpStack répond « erreur interne » (et non « existe déjà ») à une
+    // création en double : on regarde d'abord si des clés existent.
+    const get = new devicePb.GetDeviceKeysRequest();
+    get.setDevEui(devEui);
+    let exists = true;
+    try {
+      await this.call((m, o, cb) => this.devices.getKeys(get, m, o, cb));
+    } catch (e) {
+      if (!(e instanceof ChirpstackError && e.code === GRPC_NOT_FOUND)) throw e;
+      exists = false;
+    }
+    if (exists) {
+      const update = new devicePb.UpdateDeviceKeysRequest();
+      update.setDeviceKeys(keys);
+      await this.call((m, o, cb) => this.devices.updateKeys(update, m, o, cb));
+    } else {
+      const create = new devicePb.CreateDeviceKeysRequest();
+      create.setDeviceKeys(keys);
+      await this.call((m, o, cb) => this.devices.createKeys(create, m, o, cb));
+    }
+  }
+
+  /** Session en cours (après un join), ou null. */
+  async getActivation(devEui: string): Promise<CsActivation | null> {
+    const req = new devicePb.GetDeviceActivationRequest();
+    req.setDevEui(devEui);
+    try {
+      const res = await this.call<devicePb.GetDeviceActivationResponse>(
+        (m, o, cb) => this.devices.getActivation(req, m, o, cb),
+      );
+      const a = res.getDeviceActivation();
+      return a && a.getDevAddr()
+        ? { devAddr: a.getDevAddr(), fCntUp: a.getFCntUp() }
+        : null;
+    } catch (e) {
+      if (e instanceof ChirpstackError && e.code === GRPC_NOT_FOUND)
+        return null;
+      throw e;
+    }
+  }
+
+  async listDevices(applicationId: string): Promise<CsDevice[]> {
+    const out: CsDevice[] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const req = new devicePb.ListDevicesRequest();
+      req.setApplicationId(applicationId);
+      req.setLimit(PAGE);
+      req.setOffset(offset);
+      const res = await this.call<devicePb.ListDevicesResponse>((m, o, cb) =>
+        this.devices.list(req, m, o, cb),
+      );
+      for (const d of res.getResultList())
+        out.push({
+          devEui: d.getDevEui().toLowerCase(),
+          name: d.getName(),
+          description: d.getDescription(),
+          applicationId,
+          deviceProfileId: d.getDeviceProfileId(),
+          deviceProfileName: d.getDeviceProfileName(),
+          joinEui: null,
+          disabled: false,
+          lastSeenAt: d.getLastSeenAt()?.toDate() ?? null,
+        });
+      if (offset + PAGE >= res.getTotalCount()) return out;
+    }
   }
 
   // --- Passerelles ---

@@ -15,7 +15,8 @@ import {
   measurementLabel,
 } from '../lib/format'
 import { canAct, useSession } from '../lib/session'
-import type { Alert, Device, LatestValue, Series } from '../lib/types'
+import { randomAppKey, useDeviceProfiles } from '../lib/queries'
+import type { Alert, Device, LatestValue, LorawanStatus, Series } from '../lib/types'
 
 const RANGES = [
   { key: '24h', label: '24 heures', ms: 86400_000 },
@@ -110,6 +111,8 @@ export function DeviceDetailPage() {
         <h2 id="export-title">Exporter les mesures</h2>
         <ExportCsv path={`/devices/${d.id}/measurements/export.csv`} label="Télécharger le CSV" />
       </section>
+
+      {d.source === 'chirpstack' && <LorawanPanel device={d} canEdit={canAct(role, 'OPERATOR')} />}
 
       {canAct(role, 'ADMIN') && <OpenDataSwitch device={d} />}
 
@@ -346,6 +349,195 @@ function OpenDataSwitch({ device }: { device: Device }) {
           </p>
         )}
       </div>
+    </section>
+  )
+}
+
+/** État de l'objet dans le serveur réseau, profil et clé OTAA. */
+function LorawanPanel({ device, canEdit }: { device: Device; canEdit: boolean }) {
+  const client = useQueryClient()
+  const status = useQuery({
+    queryKey: ['device', device.id, 'lorawan'],
+    queryFn: () => api<LorawanStatus>(`/devices/${device.id}/lorawan`),
+    refetchInterval: 60_000,
+  })
+  const linked = status.data?.linked === true
+  const profiles = useDeviceProfiles(device.tenantId, linked && device.networkManaged && canEdit)
+  const [appKey, setAppKey] = useState('')
+  const [savedKey, setSavedKey] = useState<string | null>(null)
+
+  const setKey = useMutation({
+    mutationFn: (key: string) =>
+      api(`/devices/${device.id}/lorawan/key`, {
+        method: 'PUT',
+        body: JSON.stringify({ appKey: key }),
+      }),
+    onSuccess: (_r, key) => {
+      setSavedKey(key)
+      setAppKey('')
+    },
+  })
+  const setProfile = useMutation({
+    mutationFn: (deviceProfileId: string) =>
+      api<Device>(`/devices/${device.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ lorawan: { deviceProfileId } }),
+      }),
+    onSuccess: (d) => {
+      client.setQueryData(['device', device.id], d)
+      void client.invalidateQueries({ queryKey: ['device', device.id, 'lorawan'] })
+    },
+  })
+
+  let body
+  if (status.isPending) body = <p className="muted small">Interrogation du serveur réseau…</p>
+  else if (status.isError) body = <p className="form-error small">{status.error.message}</p>
+  else if (!status.data.linked)
+    body = (
+      <p className="muted">
+        L’espace n’est pas raccordé au réseau LoRaWAN : SinusIoT reçoit les messages de l’objet sans
+        le gérer dans le serveur réseau.
+      </p>
+    )
+  else {
+    const st = status.data
+    const profileName =
+      profiles.data?.find((p) => p.id === st.deviceProfileId)?.name ?? st.deviceProfileId ?? '—'
+    body = (
+      <>
+        {!st.present ? (
+          <p className="form-error small" role="status">
+            Absent du serveur {st.networkServer.name} : ses messages ne parviennent pas à SinusIoT.
+          </p>
+        ) : !st.inSpaceApplication ? (
+          <p className="form-error small" role="status">
+            Présent dans {st.networkServer.name}, mais hors de l’application de l’espace.
+          </p>
+        ) : null}
+        <dl className="lorawan-facts">
+          <div>
+            <dt>Serveur réseau</dt>
+            <dd>{st.networkServer.name}</dd>
+          </div>
+          <div>
+            <dt>Gestion</dt>
+            <dd>{st.managed ? 'Par SinusIoT' : 'Dans le serveur réseau'}</dd>
+          </div>
+          {st.present && (
+            <>
+              <div>
+                <dt>Profil</dt>
+                <dd>{profileName}</dd>
+              </div>
+              <div>
+                <dt>JoinEUI</dt>
+                <dd className="ident">{st.joinEui ?? '0000000000000000'}</dd>
+              </div>
+              <div>
+                <dt>Session</dt>
+                <dd>
+                  {st.activation ? (
+                    <>
+                      DevAddr <span className="ident">{st.activation.devAddr}</span>, trame{' '}
+                      {formatNumber(st.activation.fCntUp)}
+                    </>
+                  ) : (
+                    'Pas encore joint'
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Vu par le réseau</dt>
+                <dd>{st.lastSeenAt ? formatAgo(st.lastSeenAt) : 'jamais'}</dd>
+              </div>
+            </>
+          )}
+        </dl>
+        {canEdit && st.managed && st.present && (
+          <>
+            {profiles.data && profiles.data.length > 1 && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  setProfile.mutate(String(new FormData(e.currentTarget).get('profile')))
+                }}
+              >
+                <label>
+                  Profil d’objet
+                  <select name="profile" defaultValue={st.deviceProfileId ?? undefined}>
+                    {profiles.data.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="submit"
+                  className="button button-quiet"
+                  disabled={setProfile.isPending}
+                >
+                  Changer de profil
+                </button>
+                {setProfile.isError && (
+                  <p className="form-error" role="alert">
+                    {setProfile.error.message}
+                  </p>
+                )}
+              </form>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                setKey.mutate(appKey)
+              }}
+            >
+              <label className="key-field">
+                Nouvelle AppKey
+                <span className="key-input">
+                  <input
+                    required
+                    value={appKey}
+                    onChange={(e) => setAppKey(e.target.value.trim())}
+                    pattern="[0-9A-Fa-f]{32}"
+                    placeholder="32 caractères hexadécimaux"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  <button
+                    type="button"
+                    className="button button-quiet"
+                    onClick={() => setAppKey(randomAppKey())}
+                  >
+                    Générer
+                  </button>
+                </span>
+              </label>
+              <button type="submit" className="button button-quiet" disabled={setKey.isPending}>
+                Remplacer la clé
+              </button>
+              {savedKey && (
+                <p className="small" role="status">
+                  Clé remplacée dans le serveur réseau : <span className="ident">{savedKey}</span>.
+                  Programmez-la dans l’objet ; il devra rejoindre le réseau à nouveau.
+                </p>
+              )}
+              {setKey.isError && (
+                <p className="form-error" role="alert">
+                  {setKey.error.message}
+                </p>
+              )}
+            </form>
+          </>
+        )}
+      </>
+    )
+  }
+
+  return (
+    <section aria-labelledby="lorawan-device-title">
+      <h2 id="lorawan-device-title">Réseau LoRaWAN</h2>
+      <div className="panel lorawan-panel">{body}</div>
     </section>
   )
 }

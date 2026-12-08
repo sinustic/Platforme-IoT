@@ -1293,7 +1293,11 @@ h3 {
   flex-basis: 100%;
 }
 .hook-form textarea {
-  font: 0.9rem/1.4 ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font:
+    0.9rem/1.4 ui-monospace,
+    'SFMono-Regular',
+    Menlo,
+    monospace;
   inline-size: 100%;
   resize: vertical;
 }
@@ -1393,4 +1397,112 @@ h3 {
 }
 .full-line {
   flex-basis: 100%;
+}
+
+/* Objets LoRaWAN gérés depuis SinusIoT (jalon 9b) */
+.reconcile,
+.reconcile-block {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  inline-size: 100%;
+}
+.reconcile-block {
+  padding-block-start: 0.4rem;
+}
+section > .panel {
+  min-inline-size: 0;
+}
+.table-scroll {
+  inline-size: 100%;
+  overflow-x: auto;
+}
+.reconcile h4,
+.reconcile-block p {
+  margin: 0;
+}
+.reconcile h4 {
+  font-size: 0.95rem;
+}
+.block {
+  display: block;
+}
+.plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+}
+.lorawan-fields {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: end;
+  margin: 0;
+  padding: 0.75rem 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--line-soft);
+}
+.lorawan-fields legend {
+  padding: 0;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.lorawan-fields label {
+  flex: 1 1 180px;
+}
+.lorawan-fields legend .switch {
+  align-items: center;
+  gap: 0.5rem;
+  display: inline-flex;
+}
+.lorawan-fields .profile-field {
+  flex: 2 1 260px;
+}
+.lorawan-fields .key-field {
+  flex: 2 1 320px;
+}
+.key-input {
+  display: flex;
+  gap: 0.5rem;
+}
+.key-input input {
+  flex: 1;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+.lorawan-fields .form-note {
+  margin: 0;
+}
+.lorawan-panel {
+  display: grid;
+  gap: 1rem;
+}
+.lorawan-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.75rem 1.5rem;
+  margin: 0;
+}
+.lorawan-facts dt {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.lorawan-facts dd {
+  margin: 0.15rem 0 0;
+}
+.lorawan-panel form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+.lorawan-panel form label {
+  flex: 1 1 220px;
+}
+.lorawan-panel .form-error,
+.lorawan-panel [role='status'] {
+  flex-basis: 100%;
+  margin: 0;
 }

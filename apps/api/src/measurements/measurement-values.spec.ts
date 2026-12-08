@@ -1,11 +1,19 @@
-import { fromStoredValue, toStoredValue, uniqueByName } from './measurement-values.js';
+import {
+  fromStoredValue,
+  toStoredValue,
+  uniqueByName,
+} from './measurement-values.js';
 
 describe('valeurs de mesure', () => {
   it('range chaque type dans sa colonne et le relit', () => {
     for (const v of [21.5, 'ouvert', false]) {
       expect(fromStoredValue(toStoredValue(v))).toBe(v);
     }
-    expect(toStoredValue(0)).toEqual({ valueNum: 0, valueText: null, valueBool: null });
+    expect(toStoredValue(0)).toEqual({
+      valueNum: 0,
+      valueText: null,
+      valueBool: null,
+    });
   });
 
   it('garde la dernière valeur quand une grandeur est répétée', () => {

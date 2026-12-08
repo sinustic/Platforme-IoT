@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# Exploitation de SinusIoT sur un serveur (voir docs/04-exploitation/deploiement.md).
+#
+#   deploy/sinusiot install --domain iot.exemple.bj --chirpstack-domain reseau.exemple.bj --email admin@exemple.bj
+#   deploy/sinusiot admin <email> "<nom>"     crée un opérateur de la plateforme
+#   deploy/sinusiot update                    sauvegarde, récupère la dernière version, redémarre
+#   deploy/sinusiot backup                    sauvegarde maintenant
+#   deploy/sinusiot restore <archive.tar.gz>  restaure une sauvegarde (écrase les données)
+#   deploy/sinusiot status | logs [service] | restart-mqtt
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+DEPLOY="$ROOT/deploy"
+ENV_FILE="$DEPLOY/.env"
+WORK=""
+trap '[ -n "$WORK" ] && rm -rf "$WORK"' EXIT
+
+compose() {
+  docker compose -f "$DEPLOY/docker-compose.yml" -f "$DEPLOY/docker-compose.prod.yml" \
+    --env-file "$ENV_FILE" "$@"
+}
+
+say() { printf '\033[1m%s\033[0m\n' "$*"; }
+die() { printf 'Erreur : %s\n' "$*" >&2; exit 1; }
+
+env_get() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
+
+secret() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+
+check_docker() {
+  command -v docker >/dev/null || die "Docker n'est pas installé (https://docs.docker.com/engine/install/)."
+  local v
+  v=$(docker compose version --short 2>/dev/null | sed 's/^v//') || die "Docker Compose (plugin) manquant."
+  local major minor
+  major=${v%%.*}; minor=$(echo "$v" | cut -d. -f2)
+  if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 24 ]; }; then
+    die "Docker Compose $v trop ancien : 2.24 ou plus requis."
+  fi
+}
+
+backup_dir() { local d; d=$(env_get BACKUP_DIR); echo "${d:-/var/backups/sinusiot}"; }
+
+wait_api() {
+  say "Attente de l'API…"
+  for _ in $(seq 1 60); do
+    if compose exec -T api node -e "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" 2>/dev/null; then
+      say "API prête."
+      return 0
+    fi
+    sleep 3
+  done
+  compose logs --tail 40 api
+  die "l'API ne répond pas."
+}
+
+cmd_install() {
+  local domain="" cdomain="" email=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --domain) domain=$2; shift 2 ;;
+      --chirpstack-domain) cdomain=$2; shift 2 ;;
+      --email) email=$2; shift 2 ;;
+      *) die "option inconnue : $1" ;;
+    esac
+  done
+  check_docker
+  if [ -f "$ENV_FILE" ]; then
+    say "deploy/.env existe déjà : il est conservé."
+  else
+    [ -n "$domain" ] && [ -n "$cdomain" ] && [ -n "$email" ] \
+      || die "première installation : --domain, --chirpstack-domain et --email sont requis."
+    say "Création de deploy/.env avec des secrets aléatoires…"
+    umask 077
+    sed -E "s/^([A-Z_]+)=change-moi.*/\1=__SECRET__/" "$DEPLOY/.env.example" \
+      | while IFS= read -r line; do
+          if [[ "$line" == *=__SECRET__ ]]; then echo "${line%__SECRET__}$(secret)"; else echo "$line"; fi
+        done > "$ENV_FILE"
+    cat >> "$ENV_FILE" <<EOF
+
+# --- Production (généré par deploy/sinusiot install le $(date +%F)) ---
+SINUSIOT_DOMAIN=$domain
+CHIRPSTACK_DOMAIN=$cdomain
+ACME_EMAIL=$email
+JWT_SECRET=$(secret)$(secret)
+SECRETS_KEY=$(secret)$(secret)
+INGEST_CHIRPSTACK_TOKEN=$(secret)
+MAIL_FROM="SinusIoT <alertes@$domain>"
+EOF
+    say "Secrets écrits dans deploy/.env (lisible par root seulement). Gardez-en une copie hors du serveur :"
+    say "sans SECRETS_KEY, les comptes SMS des espaces ne sont plus lisibles après une restauration."
+  fi
+  say "Construction des images…"
+  compose build
+  say "Démarrage…"
+  compose up -d --remove-orphans
+  wait_api
+  # Le certificat arrive après le premier démarrage de Caddy : on relance le broker
+  # pour ouvrir le port MQTT chiffré 8883.
+  sleep 20
+  compose restart mosquitto >/dev/null
+  cat <<EOF
+
+SinusIoT tourne sur https://$(env_get SINUSIOT_DOMAIN)
+ChirpStack : https://$(env_get CHIRPSTACK_DOMAIN) (admin / admin : changez ce mot de passe tout de suite)
+
+Étapes suivantes :
+  1. deploy/sinusiot admin vous@exemple.bj "Votre nom"
+  2. ChirpStack > API keys : créez une clé, mettez-la dans CHIRPSTACK_API_TOKEN (deploy/.env),
+     puis deploy/sinusiot update (supervision des passerelles).
+  3. crontab -e (root), voir docs/04-exploitation/deploiement.md :
+       30 2 * * * $DEPLOY/sinusiot backup >> /var/log/sinusiot-backup.log 2>&1
+       0 4 * * 1 $DEPLOY/sinusiot restart-mqtt >/dev/null 2>&1
+EOF
+}
+
+cmd_admin() {
+  [ $# -ge 2 ] || die "usage : deploy/sinusiot admin <email> \"<nom>\""
+  local pass
+  read -r -s -p "Mot de passe (12 caractères minimum) : " pass; echo
+  compose run --rm --no-deps -e SINUSIOT_ADMIN_PASSWORD="$pass" api admin "$1" "$2"
+}
+
+cmd_backup() {
+  local dir ts
+  dir=$(backup_dir)
+  ts=$(date +%Y-%m-%d_%H%M)
+  mkdir -p "$dir"
+  chmod 700 "$dir"
+  WORK=$(mktemp -d)
+  local work=$WORK
+  say "Sauvegarde $ts…"
+  for db in sinusiot chirpstack; do
+    compose exec -T postgres pg_dump -U postgres -Fc "$db" > "$work/$db.dump"
+  done
+  compose exec -T mosquitto cat /mosquitto/data/dynamic-security.json > "$work/mosquitto-dynamic-security.json"
+  git -C "$ROOT" rev-parse HEAD > "$work/version.txt" 2>/dev/null || true
+  tar -czf "$dir/sinusiot-$ts.tar.gz" -C "$work" .
+  chmod 600 "$dir/sinusiot-$ts.tar.gz"
+  local keep remote
+  keep=$(env_get BACKUP_KEEP_DAYS); keep=${keep:-14}
+  find "$dir" -name 'sinusiot-*.tar.gz' -mtime +"$keep" -delete
+  say "→ $dir/sinusiot-$ts.tar.gz ($(du -h "$dir/sinusiot-$ts.tar.gz" | cut -f1))"
+  remote=$(env_get BACKUP_REMOTE)
+  if [ -n "$remote" ]; then
+    rsync -a "$dir/sinusiot-$ts.tar.gz" "$remote/" && say "→ copie hors site : $remote"
+  fi
+}
+
+cmd_restore() {
+  local archive=${1:-}
+  [ -f "$archive" ] || die "usage : deploy/sinusiot restore <archive.tar.gz>"
+  if [ "${SINUSIOT_YES:-}" != "1" ]; then
+    read -r -p "Les données actuelles seront remplacées par $archive. Taper OUI pour continuer : " ok
+    [ "$ok" = "OUI" ] || die "annulé."
+  fi
+  WORK=$(mktemp -d)
+  local work=$WORK
+  tar -xzf "$archive" -C "$work"
+  say "Arrêt de l'API et de ChirpStack…"
+  compose stop api chirpstack chirpstack-gateway-bridge-basicstation chirpstack-gateway-bridge-udp
+  local psql=(compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -q)
+  for db in sinusiot chirpstack; do
+    say "Restauration de la base $db…"
+    "${psql[@]}" -d postgres -c "drop database if exists $db with (force)" -c "create database $db owner $db"
+    if [ "$db" = sinusiot ]; then
+      "${psql[@]}" -d "$db" -c "create extension if not exists timescaledb" -c "select timescaledb_pre_restore()" >/dev/null
+    fi
+    compose exec -T postgres pg_restore -U postgres -d "$db" --exit-on-error < "$work/$db.dump"
+    if [ "$db" = sinusiot ]; then
+      "${psql[@]}" -d "$db" -c "select timescaledb_post_restore()" >/dev/null
+    fi
+  done
+  say "Restauration des comptes MQTT…"
+  compose exec -T mosquitto sh -c 'cat > /mosquitto/data/dynamic-security.json' < "$work/mosquitto-dynamic-security.json"
+  compose restart mosquitto >/dev/null
+  compose up -d
+  wait_api
+  say "Restauration terminée."
+}
+
+cmd_update() {
+  check_docker
+  cmd_backup
+  say "Récupération de la dernière version…"
+  git -C "$ROOT" pull --ff-only
+  compose build
+  compose up -d --remove-orphans
+  wait_api
+  docker image prune -f >/dev/null
+  say "Mise à jour terminée : $(git -C "$ROOT" log -1 --format='%h %s')"
+}
+
+main() {
+  local cmd=${1:-}
+  [ $# -gt 0 ] && shift
+  case "$cmd" in
+    install) cmd_install "$@" ;;
+    admin) cmd_admin "$@" ;;
+    update) cmd_update ;;
+    backup) cmd_backup ;;
+    restore) cmd_restore "$@" ;;
+    restart-mqtt) compose restart mosquitto ;;
+    status) compose ps ;;
+    logs) compose logs -f --tail 100 "$@" ;;
+    compose) compose "$@" ;;
+    *) sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  esac
+}
+main "$@"

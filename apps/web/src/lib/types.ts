@@ -349,3 +349,54 @@ export interface LocationEstimate {
     located: boolean
   }>
 }
+
+/** Profil d'objet qui active la mise à jour par radio (TS004 et TS005). */
+export interface FuotaProfile {
+  id: string
+  name: string
+  region: string
+  supportsClassB: boolean
+  supportsClassC: boolean
+}
+
+export type FuotaStatus = 'DRAFT' | 'RUNNING' | 'DONE' | 'FAILED' | 'MISSING'
+
+/** Campagne de mise à jour du micrologiciel par radio. */
+export interface FuotaCampaign {
+  id: string
+  tenantId: string
+  name: string
+  deviceProfileId: string
+  firmwareName: string
+  firmwareSize: number
+  firmwareSha256: string
+  multicastClass: 'C' | 'B'
+  redundancyPercent: number
+  createdById: string | null
+  createdAt: string
+  startedAt: string | null
+  deviceCount: number
+}
+
+export interface FuotaDetail extends FuotaCampaign {
+  status: FuotaStatus
+  completedAt: string | null
+  devices: Array<{
+    deviceId: string | null
+    name: string
+    devEui: string
+    /** Étapes franchies sur 4. */
+    steps: number
+    completedAt: string | null
+    error: string | null
+  }>
+  jobs: Array<{
+    job: string
+    createdAt: string | null
+    completedAt: string | null
+    attempts: number
+    maxRetries: number
+    warning: string | null
+    error: string | null
+  }>
+}

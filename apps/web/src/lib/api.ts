@@ -40,7 +40,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  if (init.body) headers.set('Content-Type', 'application/json')
+  // Un FormData (envoi de fichier) fixe lui-même son en-tête multipart.
+  if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
 
   let res: Response
   try {

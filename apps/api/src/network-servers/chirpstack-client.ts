@@ -5,6 +5,9 @@ import deviceGrpc from '@chirpstack/chirpstack-api/api/device_grpc_pb.js';
 import devicePb from '@chirpstack/chirpstack-api/api/device_pb.js';
 import deviceProfileGrpc from '@chirpstack/chirpstack-api/api/device_profile_grpc_pb.js';
 import deviceProfilePb from '@chirpstack/chirpstack-api/api/device_profile_pb.js';
+import fuotaGrpc from '@chirpstack/chirpstack-api/api/fuota_grpc_pb.js';
+import fuotaPb from '@chirpstack/chirpstack-api/api/fuota_pb.js';
+import multicastPb from '@chirpstack/chirpstack-api/api/multicast_group_pb.js';
 import gatewayGrpc from '@chirpstack/chirpstack-api/api/gateway_grpc_pb.js';
 import gatewayPb from '@chirpstack/chirpstack-api/api/gateway_pb.js';
 import tenantGrpc from '@chirpstack/chirpstack-api/api/tenant_grpc_pb.js';
@@ -45,6 +48,43 @@ export interface CsGatewayInput {
   altitude?: number | null;
   /** Locataire ChirpStack de la passerelle (création seulement). */
   tenantId?: string;
+}
+
+/** Campagne de mise à jour par radio (FUOTA) à créer dans ChirpStack. */
+export interface CsFuotaInput {
+  name: string;
+  applicationId: string;
+  deviceProfileId: string;
+  payload: Buffer;
+  multicastClass: 'C' | 'B';
+  multicastFrequency: number;
+  multicastDr: number;
+  redundancyPercent: number;
+  devEuis: string[];
+}
+
+export interface CsFuotaState {
+  createdAt: Date | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  devices: Array<{
+    devEui: string;
+    mcGroupSetupAt: Date | null;
+    fragSessionSetupAt: Date | null;
+    mcSessionAt: Date | null;
+    fragStatusAt: Date | null;
+    completedAt: Date | null;
+    error: string | null;
+  }>;
+  jobs: Array<{
+    job: string;
+    createdAt: Date | null;
+    completedAt: Date | null;
+    attempts: number;
+    maxRetries: number;
+    warning: string | null;
+    error: string | null;
+  }>;
 }
 
 export interface CsTrafficPoint {
@@ -130,6 +170,7 @@ export class ChirpstackClient {
     typeof gatewayGrpc.GatewayServiceClient
   >;
   private readonly devices: InstanceType<typeof deviceGrpc.DeviceServiceClient>;
+  private readonly fuota: InstanceType<typeof fuotaGrpc.FuotaServiceClient>;
 
   constructor(url: string, token: string) {
     const secure = url.startsWith('https://');
@@ -148,6 +189,7 @@ export class ChirpstackClient {
     );
     this.gateways = new gatewayGrpc.GatewayServiceClient(target, creds);
     this.devices = new deviceGrpc.DeviceServiceClient(target, creds);
+    this.fuota = new fuotaGrpc.FuotaServiceClient(target, creds);
     this.meta.set('authorization', `Bearer ${token}`);
   }
 
@@ -158,6 +200,7 @@ export class ChirpstackClient {
       this.profiles,
       this.gateways,
       this.devices,
+      this.fuota,
     ])
       c.close();
   }
@@ -297,6 +340,152 @@ export class ChirpstackClient {
       }
     }
     return out;
+  }
+
+  /** Région et prise en charge de la mise à jour par radio (TS004 et TS005). */
+  async deviceProfileFuota(
+    id: string,
+  ): Promise<{ region: string; supportsFuota: boolean } | null> {
+    const req = new deviceProfilePb.GetDeviceProfileRequest();
+    req.setId(id);
+    try {
+      const res = await this.call<deviceProfilePb.GetDeviceProfileResponse>(
+        (m, o, cb) => this.profiles.get(req, m, o, cb),
+      );
+      const p = res.getDeviceProfile()!;
+      const app = p.getAppLayerParams();
+      return {
+        region: REGION[p.getRegion()] ?? String(p.getRegion()),
+        supportsFuota:
+          !!app && app.getTs004Version() > 0 && app.getTs005Version() > 0,
+      };
+    } catch (e) {
+      if (e instanceof ChirpstackError && e.code === GRPC_NOT_FOUND)
+        return null;
+      throw e;
+    }
+  }
+
+  // --- Mises à jour par radio (FUOTA, ChirpStack 4.12 et plus) ---
+
+  /** Crée la campagne et y ajoute les objets ; renvoie son identifiant. */
+  async createFuota(f: CsFuotaInput): Promise<string> {
+    const d = new fuotaPb.FuotaDeployment();
+    d.setName(f.name);
+    d.setApplicationId(f.applicationId);
+    d.setDeviceProfileId(f.deviceProfileId);
+    d.setMulticastGroupType(
+      f.multicastClass === 'B'
+        ? multicastPb.MulticastGroupType.CLASS_B
+        : multicastPb.MulticastGroupType.CLASS_C,
+    );
+    d.setMulticastClassCSchedulingType(
+      multicastPb.MulticastGroupSchedulingType.DELAY,
+    );
+    d.setMulticastDr(f.multicastDr);
+    d.setMulticastFrequency(f.multicastFrequency);
+    d.setMulticastClassBPingSlotPeriodicity(1);
+    d.setCalculateMulticastTimeout(true);
+    d.setUnicastMaxRetryCount(3);
+    d.setCalculateFragmentationFragmentSize(true);
+    d.setFragmentationRedundancyPercentage(f.redundancyPercent);
+    d.setFragmentationSessionIndex(0);
+    d.setFragmentationMatrix(0);
+    d.setFragmentationBlockAckDelay(1);
+    d.setFragmentationDescriptor(new Uint8Array(4));
+    d.setRequestFragmentationSessionStatus(
+      fuotaPb.RequestFragmentationSessionStatus.AFTER_SESSION_TIMEOUT,
+    );
+    d.setPayload(new Uint8Array(f.payload));
+    const req = new fuotaPb.CreateFuotaDeploymentRequest();
+    req.setDeployment(d);
+    const res = await this.call<fuotaPb.CreateFuotaDeploymentResponse>(
+      (m, o, cb) => this.fuota.createDeployment(req, m, o, cb),
+    );
+    const id = res.getId();
+    const add = new fuotaPb.AddDevicesToFuotaDeploymentRequest();
+    add.setFuotaDeploymentId(id);
+    add.setDevEuisList(f.devEuis);
+    await this.call((m, o, cb) => this.fuota.addDevices(add, m, o, cb));
+    return id;
+  }
+
+  async startFuota(id: string): Promise<void> {
+    const req = new fuotaPb.StartFuotaDeploymentRequest();
+    req.setId(id);
+    await this.call((m, o, cb) => this.fuota.startDeployment(req, m, o, cb));
+  }
+
+  /** false : la campagne n'existait plus. */
+  async deleteFuota(id: string): Promise<boolean> {
+    const req = new fuotaPb.DeleteFuotaDeploymentRequest();
+    req.setId(id);
+    try {
+      await this.call((m, o, cb) => this.fuota.deleteDeployment(req, m, o, cb));
+      return true;
+    } catch (e) {
+      if (e instanceof ChirpstackError && e.code === GRPC_NOT_FOUND)
+        return false;
+      throw e;
+    }
+  }
+
+  /** État de la campagne, objet par objet, et tâches en cours. */
+  async getFuota(id: string): Promise<CsFuotaState | null> {
+    const ts = (t?: { toDate(): Date }) => t?.toDate() ?? null;
+    const get = new fuotaPb.GetFuotaDeploymentRequest();
+    get.setId(id);
+    let dep: fuotaPb.GetFuotaDeploymentResponse;
+    try {
+      dep = await this.call<fuotaPb.GetFuotaDeploymentResponse>((m, o, cb) =>
+        this.fuota.getDeployment(get, m, o, cb),
+      );
+    } catch (e) {
+      if (e instanceof ChirpstackError && e.code === GRPC_NOT_FOUND)
+        return null;
+      throw e;
+    }
+    const devices: CsFuotaState['devices'] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const req = new fuotaPb.ListFuotaDeploymentDevicesRequest();
+      req.setFuotaDeploymentId(id);
+      req.setLimit(PAGE);
+      req.setOffset(offset);
+      const res = await this.call<fuotaPb.ListFuotaDeploymentDevicesResponse>(
+        (m, o, cb) => this.fuota.listDevices(req, m, o, cb),
+      );
+      for (const d of res.getResultList())
+        devices.push({
+          devEui: d.getDevEui().toLowerCase(),
+          mcGroupSetupAt: ts(d.getMcGroupSetupCompletedAt()),
+          fragSessionSetupAt: ts(d.getFragSessionSetupCompletedAt()),
+          mcSessionAt: ts(d.getMcSessionCompletedAt()),
+          fragStatusAt: ts(d.getFragStatusCompletedAt()),
+          completedAt: ts(d.getCompletedAt()),
+          error: d.getErrorMsg() || null,
+        });
+      if (offset + PAGE >= res.getTotalCount()) break;
+    }
+    const jreq = new fuotaPb.ListFuotaDeploymentJobsRequest();
+    jreq.setFuotaDeploymentId(id);
+    const jobs = await this.call<fuotaPb.ListFuotaDeploymentJobsResponse>(
+      (m, o, cb) => this.fuota.listJobs(jreq, m, o, cb),
+    );
+    return {
+      createdAt: ts(dep.getCreatedAt()),
+      startedAt: ts(dep.getStartedAt()),
+      completedAt: ts(dep.getCompletedAt()),
+      devices,
+      jobs: jobs.getJobsList().map((j) => ({
+        job: j.getJob(),
+        createdAt: ts(j.getCreatedAt()),
+        completedAt: ts(j.getCompletedAt()),
+        attempts: j.getAttemptCount(),
+        maxRetries: j.getMaxRetryCount(),
+        warning: j.getWarningMsg() || null,
+        error: j.getErrorMsg() || null,
+      })),
+    };
   }
 
   // --- Objets ---

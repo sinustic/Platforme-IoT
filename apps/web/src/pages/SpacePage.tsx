@@ -835,6 +835,10 @@ function LorawanNetwork({ tenant }: { tenant: TenantDetail }) {
                 <ProfileTable profiles={profiles.data} />
               </div>
             )}
+            <p className="small">
+              <Link to="/espace/mises-a-jour">Mises à jour par radio</Link>
+              <span className="muted"> : envoyer un nouveau micrologiciel aux objets.</span>
+            </p>
             {(me.isSuperAdmin || canAct(role, 'ADMIN')) && (
               <Reconciliation tenantId={tenant.id} link={s.link} />
             )}

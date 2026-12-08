@@ -3,6 +3,8 @@ import type {
   NetworkDevice,
   NetworkDeviceProfile,
   NetworkDriver,
+  NetworkFuotaInput,
+  NetworkFuotaState,
 } from './../src/network-servers/network-driver.js';
 
 export const TOKEN = 'cle-api-chirpstack-de-test-0123456789';
@@ -17,6 +19,9 @@ export class FakeNetwork {
   activations = new Map<string, NetworkActivation>();
   rejectToken = false;
   down = false;
+  /** Profils qui activent la mise à jour par radio. */
+  fuotaProfiles = new Set<string>();
+  fuotas = new Map<string, NetworkFuotaInput & { state: NetworkFuotaState }>();
   /** Fait échouer l'enregistrement de la clé (test de compensation). */
   failKeys = false;
   private n = 0;
@@ -31,6 +36,8 @@ export class FakeNetwork {
     this.rejectToken = false;
     this.down = false;
     this.failKeys = false;
+    this.fuotaProfiles = new Set();
+    this.fuotas = new Map();
   }
 
   driver(url: string, token: string): NetworkDriver {
@@ -117,6 +124,46 @@ export class FakeNetwork {
             (d) => d.applicationId === applicationId,
           ),
         ),
+      deviceProfileFuota: (id) => {
+        const p = this.profiles.find((x) => x.id === id);
+        return ok(
+          p
+            ? { region: p.region, supportsFuota: this.fuotaProfiles.has(id) }
+            : null,
+        );
+      },
+      createFuota: (f) => {
+        guard();
+        const id = `fuota-${++this.n}`;
+        this.fuotas.set(id, {
+          ...f,
+          state: {
+            createdAt: new Date(),
+            startedAt: null,
+            completedAt: null,
+            devices: f.devEuis.map((devEui) => ({
+              devEui,
+              mcGroupSetupAt: null,
+              fragSessionSetupAt: null,
+              mcSessionAt: null,
+              fragStatusAt: null,
+              completedAt: null,
+              error: null,
+            })),
+            jobs: [],
+          },
+        });
+        return Promise.resolve(id);
+      },
+      startFuota: (id) => {
+        guard();
+        const f = this.fuotas.get(id);
+        if (!f) throw new Error('campagne inconnue');
+        f.state.startedAt = new Date();
+        return Promise.resolve();
+      },
+      deleteFuota: (id) => ok(this.fuotas.delete(id)),
+      getFuota: (id) => ok(this.fuotas.get(id)?.state ?? null),
       listGateways: () => Promise.resolve([]),
       createGatewayTenant: () => ok('t-passerelles'),
       createGateway: () => ok(undefined),

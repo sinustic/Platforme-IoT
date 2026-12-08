@@ -6,6 +6,7 @@ import {
   type CsDeviceInput,
   type CsDeviceProfile,
   type CsGateway,
+  type CsGatewayInput,
   type CsTrafficPoint,
 } from './chirpstack-client.js';
 
@@ -14,6 +15,7 @@ export type NetworkDevice = CsDevice;
 export type NetworkDeviceInput = CsDeviceInput;
 export type NetworkActivation = CsActivation;
 export type NetworkGateway = CsGateway;
+export type NetworkGatewayInput = CsGatewayInput;
 export type NetworkTrafficPoint = CsTrafficPoint;
 
 /**
@@ -39,6 +41,10 @@ export interface NetworkDriver {
   getActivation(devEui: string): Promise<NetworkActivation | null>;
   listDevices(applicationId: string): Promise<NetworkDevice[]>;
   listGateways(): Promise<NetworkGateway[]>;
+  createGatewayTenant(name: string): Promise<string>;
+  createGateway(g: NetworkGatewayInput): Promise<void>;
+  updateGateway(g: NetworkGatewayInput): Promise<void>;
+  deleteGateway(id: string): Promise<boolean>;
   gatewayTraffic(
     gatewayId: string,
     from: Date,

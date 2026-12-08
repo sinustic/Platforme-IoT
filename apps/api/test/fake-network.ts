@@ -118,6 +118,10 @@ export class FakeNetwork {
           ),
         ),
       listGateways: () => Promise.resolve([]),
+      createGatewayTenant: () => ok('t-passerelles'),
+      createGateway: () => ok(undefined),
+      updateGateway: () => ok(undefined),
+      deleteGateway: () => ok(true),
       gatewayTraffic: () => Promise.resolve([]),
       close: () => undefined,
     };

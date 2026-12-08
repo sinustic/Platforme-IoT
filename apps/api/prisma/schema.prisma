@@ -445,6 +445,8 @@ model NetworkServer {
   isDefault   Boolean           @default(false) @map("is_default")
   lastCheckAt DateTime?         @map("last_check_at") @db.Timestamptz(3)
   lastError   String?           @map("last_error")
+  /// Locataire du serveur qui reçoit les passerelles créées par SinusIoT (créé au premier besoin).
+  gatewayTenantId String?       @map("gateway_tenant_id")
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 

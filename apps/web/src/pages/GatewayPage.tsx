@@ -1,14 +1,21 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BarChart } from '../components/BarChart'
 import { SignalMeter } from '../components/DeviceBits'
 import { GatewayStateBadge } from '../components/GatewayBits'
+import { GatewayForm } from '../components/GatewayForm'
 import { api } from '../lib/api'
 import { signalQuality } from '../lib/device-state'
 import { formatAgo, formatNumber } from '../lib/format'
 import { formatDuration, gatewaySignal, sfLabel } from '../lib/gateway'
-import type { GatewayDetail, GatewayRadio, GatewayTraffic, NetworkPeriod } from '../lib/types'
+import type {
+  Gateway,
+  GatewayDetail,
+  GatewayRadio,
+  GatewayTraffic,
+  NetworkPeriod,
+} from '../lib/types'
 import { IncidentList } from './NetworkPage'
 
 const PERIODS: { key: NetworkPeriod; label: string }[] = [
@@ -213,6 +220,78 @@ export function GatewayPage() {
           <p className="muted">Aucune panne enregistrée pour cette passerelle.</p>
         )}
       </section>
+
+      <GatewaySettings gateway={g} />
     </div>
+  )
+}
+
+/** Nom, description, position ; suppression dans le serveur réseau. */
+function GatewaySettings({ gateway }: { gateway: Gateway }) {
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const [saved, setSaved] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const remove = useMutation({
+    mutationFn: () => api(`/network/gateways/${gateway.id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['network'] })
+      void navigate('/reseau')
+    },
+  })
+  return (
+    <section className="section" aria-labelledby="gateway-settings-title">
+      <h2 id="gateway-settings-title">Réglages</h2>
+      <GatewayForm
+        key={gateway.id}
+        gateway={gateway}
+        onDone={(g) => {
+          client.setQueryData(['network', 'gateway', g.id], (cur: object | undefined) => ({
+            ...cur,
+            ...g,
+          }))
+          setSaved(true)
+        }}
+      />
+      {saved && (
+        <p className="small" role="status">
+          Réglages enregistrés dans le serveur réseau.
+        </p>
+      )}
+      <div className="danger-zone">
+        <p className="muted small">
+          Supprimer la passerelle la retire du serveur réseau : elle ne relaie plus aucune trame.
+          Son historique de pannes est effacé.
+        </p>
+        {confirming ? (
+          <div className="form-actions">
+            <button
+              type="button"
+              className="button button-danger"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate()}
+            >
+              {remove.isPending ? 'Suppression…' : 'Confirmer la suppression'}
+            </button>
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => setConfirming(false)}
+            >
+              Annuler
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="button button-quiet" onClick={() => setConfirming(true)}>
+            Supprimer la passerelle
+          </button>
+        )}
+        {remove.isError && (
+          <p className="form-error" role="alert">
+            {remove.error.message}
+          </p>
+        )}
+      </div>
+    </section>
   )
 }

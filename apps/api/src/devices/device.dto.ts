@@ -74,7 +74,7 @@ export class ImportLorawanDevicesDto {
   devEuis: string[];
 }
 
-export const DEVICE_SOURCES = ['chirpstack', 'direct'] as const;
+export const DEVICE_SOURCES = ['chirpstack', 'lns', 'direct'] as const;
 export type DeviceSource = (typeof DEVICE_SOURCES)[number];
 
 export class CreateDeviceDto {

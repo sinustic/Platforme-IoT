@@ -11,6 +11,16 @@ export interface SourceGateway {
   lastSeenAt: Date | null;
 }
 
+/** Passerelle à créer ou modifier dans le serveur réseau. */
+export interface GatewayInput {
+  id: string;
+  name: string;
+  description?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  altitude?: number | null;
+}
+
 export interface TrafficPoint {
   time: Date;
   rx: number;
@@ -32,6 +42,10 @@ export abstract class GatewaySource {
     to: Date,
     bucket: 'hour' | 'day',
   ): Promise<TrafficPoint[]>;
+  abstract create(g: GatewayInput): Promise<void>;
+  abstract update(g: GatewayInput): Promise<void>;
+  /** false : la passerelle n'existait pas dans le serveur réseau. */
+  abstract remove(id: string): Promise<boolean>;
 }
 
 /**
@@ -63,5 +77,25 @@ export class DefaultServerGatewaySource extends GatewaySource {
         .defaultDriver()
         ?.gatewayTraffic(gatewayId, from, to, bucket)) ?? []
     );
+  }
+
+  /** Créée dans le locataire des passerelles du serveur par défaut. */
+  async create(g: GatewayInput): Promise<void> {
+    const { driver, tenantId } = await this.servers.gatewayHome();
+    await driver.createGateway({ ...g, tenantId });
+  }
+
+  async update(g: GatewayInput): Promise<void> {
+    await this.required().updateGateway(g);
+  }
+
+  async remove(id: string): Promise<boolean> {
+    return this.required().deleteGateway(id);
+  }
+
+  private required() {
+    const driver = this.servers.defaultDriver();
+    if (!driver) throw new Error('aucun serveur réseau par défaut');
+    return driver;
   }
 }

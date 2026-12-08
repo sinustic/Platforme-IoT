@@ -37,6 +37,11 @@ Plusieurs instances de l'API peuvent tourner : un verrou PostgreSQL garantit qu'
 | `GET /network/gateways/:id/radio?period=24h\|7d\|30d` | Centiles 10, 50 et 90 du RSSI et du SNR, répartition des facteurs d'étalement, objets entendus (les moins bien reçus d'abord, 50 au plus) |
 | `GET /network/incidents?status=open\|all` | 100 derniers incidents, ou seulement ceux en cours |
 | `POST /network/sync` | Synchronisation immédiate, sans attendre la minute suivante |
+| `POST /network/gateways` `{ id, name, description?, latitude?, longitude?, altitude? }` | Crée la passerelle dans le serveur réseau par défaut, puis synchronise (`409` si l'EUI existe déjà, `502` si le serveur refuse) |
+| `PATCH /network/gateways/:id` | Modifie nom, description, position dans le serveur réseau ; les autres réglages de la passerelle sont gardés |
+| `DELETE /network/gateways/:id` | Retire la passerelle du serveur réseau et de la supervision (`204`) |
+
+Les passerelles créées par SinusIoT vont dans un locataire ChirpStack dédié, « Passerelles du réseau (SinusIoT) », créé au premier besoin et mémorisé avec le serveur. Elles sont partagées : elles relaient les trames de tous les espaces. Toutes ces routes sont réservées à l'opérateur de la plateforme.
 
 ## Configuration
 

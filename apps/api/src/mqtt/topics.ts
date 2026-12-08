@@ -5,7 +5,8 @@ export const CHIRPSTACK_UP_TOPIC = 'application/+/device/+/event/up';
  * Topic d'envoi direct en MQTT : `sinusiot/{slug du locataire}/up/{deviceId}`.
  * Le broker n'autorise un compte de locataire qu'à publier sous son propre slug.
  * La charge est le JSON de l'envoi direct ; `deviceId` peut être omis,
- * il est alors pris dans le topic.
+ * il est alors pris dans le topic. Une charge qui porte `devEui` est une trame
+ * LoRaWAN d'un serveur réseau tiers, au format standard (`fromLnsUplink`).
  */
 export const DIRECT_UP_TOPIC = 'sinusiot/+/up/+';
 

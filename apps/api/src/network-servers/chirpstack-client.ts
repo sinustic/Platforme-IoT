@@ -35,6 +35,18 @@ export interface CsGateway {
   lastSeenAt: Date | null;
 }
 
+/** Passerelle à créer ou modifier dans ChirpStack. */
+export interface CsGatewayInput {
+  id: string;
+  name: string;
+  description?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  altitude?: number | null;
+  /** Locataire ChirpStack de la passerelle (création seulement). */
+  tenantId?: string;
+}
+
 export interface CsTrafficPoint {
   time: Date;
   rx: number;
@@ -454,6 +466,86 @@ export class ChirpstackClient {
         });
       }
       if (offset + PAGE >= res.getTotalCount()) return out;
+    }
+  }
+
+  /**
+   * Locataire ChirpStack qui porte les passerelles du réseau, partagées par
+   * tous les espaces. Créé au besoin.
+   */
+  async createGatewayTenant(name: string): Promise<string> {
+    const t = new tenantPb.Tenant();
+    t.setName(name);
+    t.setDescription('Passerelles du réseau, gérées par SinusIoT');
+    t.setCanHaveGateways(true);
+    t.setPrivateGatewaysUp(false);
+    t.setPrivateGatewaysDown(false);
+    const req = new tenantPb.CreateTenantRequest();
+    req.setTenant(t);
+    const res = await this.call<tenantPb.CreateTenantResponse>((m, o, cb) =>
+      this.tenants.create(req, m, o, cb),
+    );
+    return res.getId();
+  }
+
+  private gatewayPb(g: CsGatewayInput, tenantId: string): gatewayPb.Gateway {
+    const gw = new gatewayPb.Gateway();
+    gw.setGatewayId(g.id);
+    gw.setName(g.name);
+    gw.setDescription(g.description ?? '');
+    gw.setTenantId(tenantId);
+    gw.setStatsInterval(30);
+    const loc = new commonPb.Location();
+    loc.setLatitude(g.latitude ?? 0);
+    loc.setLongitude(g.longitude ?? 0);
+    loc.setAltitude(g.altitude ?? 0);
+    loc.setSource(commonPb.LocationSource.CONFIG);
+    gw.setLocation(loc);
+    return gw;
+  }
+
+  async createGateway(g: CsGatewayInput): Promise<void> {
+    if (!g.tenantId) throw new Error('locataire de la passerelle manquant');
+    const req = new gatewayPb.CreateGatewayRequest();
+    req.setGateway(this.gatewayPb(g, g.tenantId));
+    await this.call((m, o, cb) => this.gateways.create(req, m, o, cb));
+  }
+
+  /** Modifie nom, description et position ; garde le locataire et les réglages. */
+  async updateGateway(g: CsGatewayInput): Promise<void> {
+    const get = new gatewayPb.GetGatewayRequest();
+    get.setGatewayId(g.id);
+    const cur = await this.call<gatewayPb.GetGatewayResponse>((m, o, cb) =>
+      this.gateways.get(get, m, o, cb),
+    );
+    // On part de la passerelle existante pour garder ses autres réglages
+    // (locataire, intervalle de statistiques, priorité, étiquettes).
+    const gw = cur.getGateway()!;
+    gw.setName(g.name);
+    gw.setDescription(g.description ?? '');
+    const loc = gw.getLocation() ?? new commonPb.Location();
+    loc.setLatitude(g.latitude ?? 0);
+    loc.setLongitude(g.longitude ?? 0);
+    if (g.altitude !== undefined && g.altitude !== null)
+      loc.setAltitude(g.altitude);
+    loc.setSource(commonPb.LocationSource.CONFIG);
+    gw.setLocation(loc);
+    const req = new gatewayPb.UpdateGatewayRequest();
+    req.setGateway(gw);
+    await this.call((m, o, cb) => this.gateways.update(req, m, o, cb));
+  }
+
+  /** false : la passerelle n'existait pas. */
+  async deleteGateway(id: string): Promise<boolean> {
+    const req = new gatewayPb.DeleteGatewayRequest();
+    req.setGatewayId(id);
+    try {
+      await this.call((m, o, cb) => this.gateways.delete(req, m, o, cb));
+      return true;
+    } catch (e) {
+      if (e instanceof ChirpstackError && e.code === GRPC_NOT_FOUND)
+        return false;
+      throw e;
     }
   }
 

@@ -655,6 +655,9 @@ tbody th a:hover {
 }
 .chart {
   position: relative;
+  /* Le graphique prend la largeur mesurée : il ne doit pas l'imposer. */
+  min-inline-size: 0;
+  overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1099,6 +1102,9 @@ h3 {
 .section > p {
   margin: 0;
 }
+.section {
+  min-inline-size: 0;
+}
 
 /* Intégrations (jalon 7) */
 .export,
@@ -1505,4 +1511,29 @@ section > .panel {
 .lorawan-panel [role='status'] {
   flex-basis: 100%;
   margin: 0;
+}
+
+/* Passerelles gérées depuis SinusIoT (jalon 9c) */
+.gateway-form .wide {
+  flex: 2 1 360px;
+}
+.gateway-form .short {
+  flex: 0 1 9rem;
+}
+.danger-zone {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  padding-block-start: 0.5rem;
+}
+.danger-zone p {
+  margin: 0;
+}
+.button-danger {
+  background: var(--critical);
+  border-color: var(--critical);
+  color: #fff;
+}
+.button-danger:hover {
+  background: #a42c22;
 }

@@ -8,6 +8,7 @@ import { hashPassword } from './../src/auth/password.js';
 import { configureApp } from './../src/configure-app.js';
 import {
   GatewaySource,
+  type GatewayInput,
   type SourceGateway,
   type TrafficPoint,
 } from './../src/network/gateway-source.js';
@@ -23,6 +24,36 @@ class FakeSource extends GatewaySource {
     return this.failing
       ? Promise.reject(new Error('ChirpStack injoignable'))
       : Promise.resolve(this.gateways.map((g) => ({ ...g })));
+  }
+  created: GatewayInput[] = [];
+  create(g: GatewayInput) {
+    if (this.failing) return Promise.reject(new Error('EUI refusé'));
+    this.created.push(g);
+    this.gateways.push({
+      id: g.id,
+      name: g.name,
+      description: g.description ?? null,
+      latitude: g.latitude ?? null,
+      longitude: g.longitude ?? null,
+      lastSeenAt: null,
+    });
+    return Promise.resolve();
+  }
+  update(g: GatewayInput) {
+    const cur = this.gateways.find((x) => x.id === g.id);
+    if (!cur) return Promise.reject(new Error('passerelle inconnue'));
+    Object.assign(cur, {
+      name: g.name,
+      description: g.description ?? null,
+      latitude: g.latitude ?? null,
+      longitude: g.longitude ?? null,
+    });
+    return Promise.resolve();
+  }
+  remove(id: string) {
+    const n = this.gateways.length;
+    this.gateways = this.gateways.filter((g) => g.id !== id);
+    return Promise.resolve(this.gateways.length < n);
   }
   traffic(): Promise<TrafficPoint[]> {
     return Promise.resolve([
@@ -320,6 +351,72 @@ describe('Supervision réseau (e2e)', () => {
     const admin = { Authorization: `Bearer ${res.body.accessToken}` };
     await http.get('/api/v1/network/gateways').set(admin).expect(403);
     await http.post('/api/v1/network/sync').set(admin).expect(403);
+    await http
+      .post('/api/v1/network/gateways')
+      .set(admin)
+      .send({ id: GW1, name: 'Toit' })
+      .expect(403);
+    await http.delete(`/api/v1/network/gateways/${GW1}`).set(admin).expect(403);
     await http.get('/api/v1/network/gateways').expect(401);
+  });
+
+  it('crée, modifie et supprime une passerelle dans le serveur réseau', async () => {
+    source.gateways = [];
+    source.created = [];
+    await http
+      .post('/api/v1/network/gateways')
+      .set(root)
+      .send({ id: 'pas-un-eui', name: 'Toit' })
+      .expect(400);
+    const created = await http
+      .post('/api/v1/network/gateways')
+      .set(root)
+      .send({
+        id: GW1.toUpperCase(),
+        name: 'Toit de la mairie',
+        latitude: 6.3654,
+        longitude: 2.4183,
+        altitude: 25,
+      })
+      .expect(201);
+    expect(created.body).toMatchObject({
+      id: GW1,
+      name: 'Toit de la mairie',
+      state: 'NEVER_SEEN',
+      latitude: 6.3654,
+    });
+    expect(source.created[0]).toMatchObject({ id: GW1, altitude: 25 });
+    await http
+      .post('/api/v1/network/gateways')
+      .set(root)
+      .send({ id: GW1, name: 'Doublon' })
+      .expect(409);
+
+    const updated = await http
+      .patch(`/api/v1/network/gateways/${GW1}`)
+      .set(root)
+      .send({ name: 'Mairie, toit nord', description: 'Antenne 6 dBi' })
+      .expect(200);
+    expect(updated.body).toMatchObject({
+      name: 'Mairie, toit nord',
+      description: 'Antenne 6 dBi',
+      latitude: 6.3654,
+    });
+
+    // Le serveur réseau refuse : 502, rien n'est créé.
+    source.failing = true;
+    const refused = await http
+      .post('/api/v1/network/gateways')
+      .set(root)
+      .send({ id: GW2, name: 'Marché' })
+      .expect(502);
+    expect(refused.body.message).toMatch(/EUI refusé/);
+    source.failing = false;
+    expect(await prisma.gateway.count()).toBe(1);
+
+    await http.delete(`/api/v1/network/gateways/${GW1}`).set(root).expect(204);
+    expect(source.gateways).toHaveLength(0);
+    await http.get(`/api/v1/network/gateways/${GW1}`).set(root).expect(404);
+    await http.delete(`/api/v1/network/gateways/${GW1}`).set(root).expect(404);
   });
 });

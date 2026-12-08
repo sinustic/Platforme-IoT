@@ -24,7 +24,11 @@ const RANGES = [
   { key: '30j', label: '30 jours', ms: 30 * 86400_000 },
 ] as const
 
-const SOURCE_LABEL: Record<string, string> = { chirpstack: 'LoRaWAN', direct: 'Envoi direct' }
+const SOURCE_LABEL: Record<string, string> = {
+  chirpstack: 'LoRaWAN',
+  lns: 'LoRaWAN, autre serveur réseau',
+  direct: 'Envoi direct',
+}
 
 export function DeviceDetailPage() {
   const { id } = useParams()

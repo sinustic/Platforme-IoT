@@ -1,8 +1,9 @@
-import { lazy, Suspense } from 'react'
-import { Link } from 'react-router'
+import { lazy, Suspense, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { SignalMeter } from '../components/DeviceBits'
 import { GatewayStateBadge } from '../components/GatewayBits'
+import { GatewayForm } from '../components/GatewayForm'
 import { api } from '../lib/api'
 import { signalQuality } from '../lib/device-state'
 import { formatAgo, formatDateTime, formatNumber } from '../lib/format'
@@ -17,6 +18,8 @@ const ORDER: Record<GatewayState, number> = { OFFLINE: 0, NEVER_SEEN: 1, ONLINE:
 
 export function NetworkPage() {
   const client = useQueryClient()
+  const navigate = useNavigate()
+  const [adding, setAdding] = useState(false)
   const network = useNetwork()
   const incidents = useQuery({
     queryKey: ['network', 'incidents'],
@@ -65,6 +68,11 @@ export function NetworkPage() {
             Serveurs réseau
           </Link>
           {sup.enabled && (
+            <button type="button" className="button" onClick={() => setAdding((v) => !v)}>
+              {adding ? 'Fermer' : 'Ajouter une passerelle'}
+            </button>
+          )}
+          {sup.enabled && (
             <button
               type="button"
               className="button button-quiet"
@@ -76,6 +84,8 @@ export function NetworkPage() {
           )}
         </div>
       </header>
+
+      {adding && <GatewayForm onDone={(g) => navigate(`/reseau/${g.id}`)} />}
 
       <dl className="latest network-summary">
         <div>

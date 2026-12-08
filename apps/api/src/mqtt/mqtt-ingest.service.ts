@@ -70,8 +70,12 @@ export class MqttIngestService implements OnModuleInit {
             this.logger.warn(`${topic} : locataire inconnu`);
             return;
           }
-          const direct = { deviceId: route.deviceId, ...(body as object) };
-          await this.ingest.fromDirect(direct, 'mqtt', { tenantId });
+          if (isLnsUplink(body)) {
+            await this.ingest.fromLns(body, { tenantId });
+          } else {
+            const direct = { deviceId: route.deviceId, ...(body as object) };
+            await this.ingest.fromDirect(direct, 'mqtt', { tenantId });
+          }
         }
         return;
       } catch (error) {
@@ -109,4 +113,14 @@ export class MqttIngestService implements OnModuleInit {
     this.slugs.set(slug, { tenantId: tenant?.id ?? null, at: Date.now() });
     return tenant?.id ?? null;
   }
+}
+
+/** Trame au format standard LoRaWAN : elle porte un DevEUI. */
+function isLnsUplink(body: unknown): boolean {
+  return (
+    body !== null &&
+    typeof body === 'object' &&
+    !Array.isArray(body) &&
+    'devEui' in body
+  );
 }

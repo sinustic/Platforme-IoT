@@ -19,7 +19,7 @@ export function setupOpenApi(app: INestApplication): void {
   const config = new DocumentBuilder()
     .setTitle('API SinusIoT')
     .setDescription(DESCRIPTION)
-    .setVersion(process.env.npm_package_version ?? '0.11.0')
+    .setVersion(process.env.npm_package_version ?? '0.12.0')
     .addBearerAuth(
       { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
       'jeton',

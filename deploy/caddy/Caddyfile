@@ -1,0 +1,52 @@
+# Caddy : certificats HTTPS automatiques (Let's Encrypt), interface web, proxy de
+# l'API, du MQTT sur WebSocket et de ChirpStack.
+# Variables (deploy/.env) : SINUSIOT_DOMAIN, CHIRPSTACK_DOMAIN, ACME_EMAIL.
+# Avec « localhost », Caddy utilise sa propre autorité locale (essais).
+{
+	email {$ACME_EMAIL}
+}
+
+(securite) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+{$SINUSIOT_DOMAIN} {
+	import securite
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	# MQTT sur WebSocket chiffré : wss://<domaine>/mqtt
+	handle /mqtt {
+		reverse_proxy mosquitto:9001
+	}
+	handle {
+		root * /srv
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+	log {
+		output stdout
+		format console
+	}
+}
+
+# Serveur réseau LoRaWAN : interface ChirpStack et passerelles LoRa Basics Station
+# (wss://<domaine ChirpStack>/router-info).
+{$CHIRPSTACK_DOMAIN} {
+	import securite
+	@basicstation path /router-info /router-*
+	handle @basicstation {
+		reverse_proxy chirpstack-gateway-bridge-basicstation:3001
+	}
+	handle {
+		reverse_proxy chirpstack:8080
+	}
+}

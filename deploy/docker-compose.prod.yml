@@ -1,0 +1,96 @@
+# Production : complète docker-compose.yml avec l'API, l'interface web derrière Caddy
+# (HTTPS automatique), le MQTT chiffré, et ferme les ports qui ne doivent pas sortir.
+#
+#   deploy/sinusiot install   (première installation)
+#   deploy/sinusiot update    (mise à jour)
+#
+# Requiert Docker Compose 2.24 ou plus (balises !reset / !override).
+name: sinusiot
+
+services:
+  postgres:
+    ports: !reset []
+
+  mosquitto:
+    entrypoint: ["/bin/sh", "/entrypoint-prod.sh"]
+    environment:
+      SINUSIOT_DOMAIN: ${SINUSIOT_DOMAIN:?définir SINUSIOT_DOMAIN}
+    ports: !override
+      - "8883:8883"
+    volumes:
+      - ./mosquitto/mosquitto.prod.conf:/mosquitto/config/mosquitto.prod.conf:ro
+      - ./mosquitto/entrypoint-prod.sh:/entrypoint-prod.sh:ro
+      - caddy-data:/caddy-data:ro
+
+  chirpstack:
+    ports: !reset []
+
+  chirpstack-gateway-bridge-basicstation:
+    ports: !reset []
+
+  # Le pont UDP (1700/udp) reste ouvert pour les passerelles Semtech Packet Forwarder.
+  # À fermer (« ports: !reset [] ») si toutes les passerelles passent en Basics Station.
+
+  api:
+    image: sinusiot-api:${SINUSIOT_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mqtt-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://sinusiot:${SINUSIOT_DB_PASSWORD}@postgres:5432/sinusiot
+      MQTT_URL: mqtt://mosquitto:1883
+      MQTT_USERNAME: sinusiot-api
+      MQTT_PASSWORD: ${MQTT_API_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?définir JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
+      SECRETS_KEY: ${SECRETS_KEY:?définir SECRETS_KEY}
+      INGEST_CHIRPSTACK_TOKEN: ${INGEST_CHIRPSTACK_TOKEN:?définir INGEST_CHIRPSTACK_TOKEN}
+      CHIRPSTACK_API_URL: chirpstack:8080
+      CHIRPSTACK_API_TOKEN: ${CHIRPSTACK_API_TOKEN:-}
+      GATEWAY_OFFLINE_AFTER_S: ${GATEWAY_OFFLINE_AFTER_S:-180}
+      NETWORK_ALERT_SMS_TO: ${NETWORK_ALERT_SMS_TO:-}
+      NETWORK_ALERT_EMAIL_TO: ${NETWORK_ALERT_EMAIL_TO:-}
+      SMS_PROVIDER: ${SMS_PROVIDER:-log}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM: ${TWILIO_FROM:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-SinusIoT <alertes@localhost>}
+      DISPLAY_TIMEZONE: ${DISPLAY_TIMEZONE:-Africa/Porto-Novo}
+      WEBHOOK_ALLOW_HTTP: ${WEBHOOK_ALLOW_HTTP:-false}
+      WEBHOOK_ALLOW_PRIVATE: ${WEBHOOK_ALLOW_PRIVATE:-false}
+      OPEN_DATA_LICENSE: ${OPEN_DATA_LICENSE:-CC BY 4.0}
+      OPEN_DATA_LICENSE_URL: ${OPEN_DATA_LICENSE_URL:-https://creativecommons.org/licenses/by/4.0/deed.fr}
+
+  web:
+    image: sinusiot-web:${SINUSIOT_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      SINUSIOT_DOMAIN: ${SINUSIOT_DOMAIN}
+      CHIRPSTACK_DOMAIN: ${CHIRPSTACK_DOMAIN:?définir CHIRPSTACK_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?définir ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

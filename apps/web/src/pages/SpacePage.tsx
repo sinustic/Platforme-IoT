@@ -2,7 +2,17 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { useSession } from '../lib/session'
-import type { Member, SmsSettings, Subtenant, TenantDetail, TenantRole } from '../lib/types'
+import { ProfileTable } from './NetworkServersPage'
+import type {
+  Member,
+  NetworkDeviceProfile,
+  NetworkLinkState,
+  NetworkServer,
+  SmsSettings,
+  Subtenant,
+  TenantDetail,
+  TenantRole,
+} from '../lib/types'
 
 const ROLE_LABEL: Record<TenantRole, string> = {
   ADMIN: 'Administrateur',
@@ -53,6 +63,7 @@ export function SpacePage() {
       </header>
       <Members tenant={t} />
       {!t.parent && <Subtenants tenant={t} />}
+      <LorawanNetwork tenant={t} />
       <Sms tenantId={t.id} />
     </div>
   )
@@ -764,5 +775,129 @@ function SmsForm({ settings: s, onDone }: { settings: SmsSettings; onDone: () =>
         </p>
       )}
     </form>
+  )
+}
+
+// --- Réseau LoRaWAN ---
+
+function LorawanNetwork({ tenant }: { tenant: TenantDetail }) {
+  const client = useQueryClient()
+  const { me } = useSession()
+  const key = ['tenant-network', tenant.id]
+  const state = useQuery({
+    queryKey: key,
+    queryFn: () => api<NetworkLinkState>(`/tenants/${tenant.id}/network`),
+  })
+  const servers = useQuery({
+    queryKey: ['network-servers'],
+    queryFn: () => api<NetworkServer[]>('/network-servers'),
+    enabled: me.isSuperAdmin && state.data?.linked === false && !tenant.parent,
+  })
+  const profiles = useQuery({
+    queryKey: [...key, 'profiles'],
+    queryFn: () => api<NetworkDeviceProfile[]>(`/tenants/${tenant.id}/network/device-profiles`),
+    enabled: state.data?.linked === true,
+  })
+  const link = useMutation({
+    mutationFn: (networkServerId?: string) =>
+      api(`/tenants/${tenant.id}/network`, {
+        method: 'PUT',
+        body: JSON.stringify(networkServerId ? { networkServerId } : {}),
+      }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['tenant-network'] }),
+  })
+
+  if (state.isPending || state.isError) return null
+  const s = state.data
+  // Un sous-espace d'un espace non raccordé n'a rien à montrer ni à faire.
+  if (!s.linked && s.isSubtenant && !s.parentLinked) return null
+
+  return (
+    <section aria-labelledby="lorawan-title">
+      <h2 id="lorawan-title">Réseau LoRaWAN</h2>
+      <div className="panel sms">
+        {s.linked && s.link ? (
+          <>
+            <p>
+              Raccordé au serveur <strong>{s.link.networkServer.name}</strong>
+              {s.isSubtenant ? ', dans le locataire de l’espace parent.' : '.'} Les objets LoRaWAN
+              de cet espace ont leur application dans ChirpStack.
+            </p>
+            <p className="muted small">
+              Application ChirpStack <code>{s.link.externalApplicationId}</code>
+            </p>
+            <h3 className="sub-title">Profils d’objets disponibles</h3>
+            {profiles.isPending ? (
+              <p className="muted small">Chargement…</p>
+            ) : profiles.isError ? (
+              <p className="form-error small">{profiles.error.message}</p>
+            ) : profiles.data.length === 0 ? (
+              <p className="muted small">
+                Aucun profil : l’opérateur de la plateforme en crée dans ChirpStack.
+              </p>
+            ) : (
+              <ProfileTable profiles={profiles.data} />
+            )}
+          </>
+        ) : s.isSubtenant ? (
+          <>
+            <p>Ce sous-espace n’a pas encore son application dans ChirpStack.</p>
+            <button
+              type="button"
+              className="button button-quiet"
+              disabled={link.isPending}
+              onClick={() => link.mutate(undefined)}
+            >
+              Raccorder le sous-espace
+            </button>
+          </>
+        ) : me.isSuperAdmin ? (
+          <form
+            className="inline-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              link.mutate(String(new FormData(e.currentTarget).get('server')) || undefined)
+            }}
+          >
+            <p className="full-line">
+              L’espace n’est pas raccordé. Le raccordement crée son locataire dans ChirpStack et une
+              application pour lui et pour chacun de ses sous-espaces.
+            </p>
+            {servers.data && servers.data.length > 0 ? (
+              <>
+                <label>
+                  <span className="visually-hidden">Serveur réseau</span>
+                  <select name="server" defaultValue={servers.data.find((x) => x.isDefault)?.id}>
+                    {servers.data.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                        {x.isDefault ? ' (par défaut)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="submit" className="button" disabled={link.isPending}>
+                  {link.isPending ? 'Raccordement…' : 'Raccorder au réseau'}
+                </button>
+              </>
+            ) : (
+              <p className="muted small">
+                Ajoutez d’abord un serveur dans Réseau, Serveurs réseau.
+              </p>
+            )}
+          </form>
+        ) : (
+          <p className="muted">
+            L’espace n’est pas encore raccordé au réseau LoRaWAN. L’opérateur de la plateforme s’en
+            charge.
+          </p>
+        )}
+        {link.isError && (
+          <p className="form-error small" role="alert">
+            {link.error.message}
+          </p>
+        )}
+      </div>
+    </section>
   )
 }

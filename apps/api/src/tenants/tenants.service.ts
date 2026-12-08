@@ -1,3 +1,4 @@
+import { NetworkServersService } from '../network-servers/network-servers.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -30,7 +31,10 @@ export const TENANT_FIELDS = {
 
 @Injectable()
 export class TenantsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly network: NetworkServersService,
+  ) {}
 
   async create(dto: CreateTenantDto) {
     const existing = await this.prisma.tenant.findUnique({
@@ -97,10 +101,13 @@ export class TenantsService {
       throw new BadRequestException('identifiant court trop long');
     if (await this.prisma.tenant.findUnique({ where: { slug } }))
       throw new ConflictException(`le sous-espace ${slug} existe déjà`);
-    return this.prisma.tenant.create({
+    const created = await this.prisma.tenant.create({
       data: { slug, name: dto.name, parentId, maxDevices: dto.maxDevices },
       select: TENANT_FIELDS,
     });
+    // Parent raccordé au réseau LoRaWAN : le sous-espace reçoit son application.
+    await this.network.afterSubtenantCreated(created.id, parentId);
+    return created;
   }
 
   async listSubtenants(parentId: string) {

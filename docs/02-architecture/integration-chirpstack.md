@@ -1,6 +1,6 @@
 # Intégration ChirpStack (jalon 9)
 
-Note d'architecture. Statut : proposée, à affiner au démarrage du jalon.
+Note d'architecture. Statut : partie 9a réalisée ; 9b à 9d à venir.
 
 ## Ce qui existe déjà
 
@@ -37,8 +37,16 @@ Aujourd'hui, un objet LoRaWAN se déclare deux fois : dans ChirpStack (DevEUI, c
 | 9c | Passerelles gérées depuis SinusIoT (opérateur), format standard pour les serveurs réseau tiers |
 | 9d (option) | FUOTA, géolocalisation, Packet Broker |
 
-## Questions ouvertes
+## Choix faits au démarrage (modifiables)
 
-- Un sous-espace qui a ses propres passerelles (par exemple une salle de TP) : locataire ChirpStack à part, ou passerelles partagées ?
-- Import des objets déjà déclarés dans ChirpStack au moment du raccordement d'un serveur existant.
-- Profils d'objets : catalogue géré par l'opérateur, ou créés par chaque espace ?
+- **Passerelles partagées.** Les locataires ChirpStack des espaces ne gèrent pas de passerelles : celles du réseau, communes, reçoivent les trames de tous. Un sous-espace qui voudrait ses propres passerelles (salle de TP) pourra recevoir plus tard son propre locataire ; la correspondance le permet sans migration.
+- **Profils d'objets globaux.** ChirpStack 4.20 accepte des profils sans locataire, utilisables par tous. L'opérateur les maintient une fois pour toute la plateforme ; un espace voit les profils globaux et ceux de son locataire. SinusIoT les lit en direct, sans copie.
+- **Import des objets existants** : traité avec le rapprochement (9b).
+
+## Réalisé en 9a
+
+- Table `network_servers` : plusieurs serveurs, un par défaut, clé d'API chiffrée (AES-256-GCM) et vérifiée avant l'enregistrement. Au premier démarrage, `CHIRPSTACK_API_URL` et `CHIRPSTACK_API_TOKEN` créent le serveur par défaut ; ensuite, tout se gère par l'API ou la page Réseau, Serveurs réseau.
+- Table `network_links` : un espace principal a son locataire ChirpStack et une application ; chaque sous-espace a une application dans le locataire de son parent. Un sous-espace créé après le raccordement reçoit son application aussitôt ; si le serveur ne répond pas, le sous-espace est créé quand même et se raccorde ensuite.
+- Interface `NetworkDriver` (ChirpStack en première implémentation) ; la supervision des passerelles lit le serveur par défaut.
+- Détacher un espace ne supprime rien dans ChirpStack.
+- API : voir [serveurs réseau](../03-api/serveurs-reseau.md).

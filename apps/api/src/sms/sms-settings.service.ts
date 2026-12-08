@@ -10,14 +10,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SmsQuotaError, SmsSender } from '../alerts/senders.js';
 import { checkUrl } from '../webhooks/webhook-url.js';
 import type { SmsProviderConfig } from './providers.js';
-import { open, seal } from './secret-box.js';
+import { mask, open, seal } from './secret-box.js';
 import type { UpdateSmsSettingsDto } from './sms-settings.dto.js';
-
-/** Masque un secret : seuls les 4 derniers caractères restent visibles. */
-export function mask(secret: string | undefined): string | null {
-  if (!secret) return null;
-  return secret.length <= 8 ? '••••' : `••••${secret.slice(-4)}`;
-}
 
 function maskConfig(c: SmsProviderConfig) {
   return c.provider === 'twilio'

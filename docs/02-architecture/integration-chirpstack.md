@@ -50,3 +50,11 @@ Aujourd'hui, un objet LoRaWAN se déclare deux fois : dans ChirpStack (DevEUI, c
 - Interface `NetworkDriver` (ChirpStack en première implémentation) ; la supervision des passerelles lit le serveur par défaut.
 - Détacher un espace ne supprime rien dans ChirpStack.
 - API : voir [serveurs réseau](../03-api/serveurs-reseau.md).
+
+## Réalisé en 9b
+
+- Création d'un objet LoRaWAN en une seule saisie (objet, clé OTAA, enregistrement), avec retrait dans ChirpStack si une étape échoue. L'AppKey n'est jamais stockée par SinusIoT.
+- Report du nom, de l'activation, du profil et du JoinEUI ; suppression des deux côtés ; remplacement de la clé ; état de l'objet et de sa session.
+- Rapprochement (à la demande et toutes les heures) et import des objets déjà présents dans ChirpStack, dans la limite des quotas.
+- Seuls les objets créés ou importés par SinusIoT (`network_managed`) sont modifiés dans ChirpStack.
+- API : voir [objets LoRaWAN](../03-api/objets-lorawan.md).

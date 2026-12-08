@@ -282,6 +282,8 @@ export class NetworkServersService implements OnModuleInit, OnModuleDestroy {
       externalTenantId: l.externalTenantId,
       externalApplicationId: l.externalApplicationId,
       createdAt: l.createdAt,
+      driftCount: l.driftCount,
+      reconciledAt: l.reconciledAt,
     });
     return {
       tenantId: t.id,

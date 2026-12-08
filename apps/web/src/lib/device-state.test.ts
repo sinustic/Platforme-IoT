@@ -14,6 +14,9 @@ const device = (patch: Partial<Device>): Device => ({
   longitude: null,
   lastSeenAt: null,
   isPublic: false,
+  networkManaged: false,
+  networkProfileId: null,
+  joinEui: null,
   createdAt: '2027-01-01T00:00:00Z',
   ...patch,
 })

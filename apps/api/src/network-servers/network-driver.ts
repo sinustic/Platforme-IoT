@@ -1,12 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import {
   ChirpstackClient,
+  type CsActivation,
+  type CsDevice,
+  type CsDeviceInput,
   type CsDeviceProfile,
   type CsGateway,
   type CsTrafficPoint,
 } from './chirpstack-client.js';
 
 export type NetworkDeviceProfile = CsDeviceProfile;
+export type NetworkDevice = CsDevice;
+export type NetworkDeviceInput = CsDeviceInput;
+export type NetworkActivation = CsActivation;
 export type NetworkGateway = CsGateway;
 export type NetworkTrafficPoint = CsTrafficPoint;
 
@@ -25,6 +31,13 @@ export interface NetworkDriver {
   ): Promise<string>;
   applicationExists(id: string): Promise<boolean>;
   listDeviceProfiles(tenantId?: string): Promise<NetworkDeviceProfile[]>;
+  createDevice(d: NetworkDeviceInput): Promise<void>;
+  updateDevice(d: NetworkDeviceInput): Promise<void>;
+  deleteDevice(devEui: string): Promise<boolean>;
+  getDevice(devEui: string): Promise<NetworkDevice | null>;
+  setDeviceKey(devEui: string, appKey: string): Promise<void>;
+  getActivation(devEui: string): Promise<NetworkActivation | null>;
+  listDevices(applicationId: string): Promise<NetworkDevice[]>;
   listGateways(): Promise<NetworkGateway[]>;
   gatewayTraffic(
     gatewayId: string,

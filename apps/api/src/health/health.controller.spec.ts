@@ -5,9 +5,15 @@ const res = () => ({ status: vi.fn() }) as never;
 
 describe('HealthController', () => {
   it('renvoie ok quand la base répond', async () => {
-    const prisma = { $queryRaw: vi.fn().mockResolvedValue([1]) } as unknown as PrismaService;
+    const prisma = {
+      $queryRaw: vi.fn().mockResolvedValue([1]),
+    } as unknown as PrismaService;
     const out = await new HealthController(prisma).show(res());
-    expect(out).toMatchObject({ status: 'ok', database: 'up', service: 'sinusiot-api' });
+    expect(out).toMatchObject({
+      status: 'ok',
+      database: 'up',
+      service: 'sinusiot-api',
+    });
   });
 
   it('renvoie 503 et degraded quand la base ne répond pas', async () => {

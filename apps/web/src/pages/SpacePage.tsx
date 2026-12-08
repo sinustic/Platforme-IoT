@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { useSession } from '../lib/session'
+import { canAct, useSession } from '../lib/session'
+import { useDeviceProfiles, useTenantNetwork } from '../lib/queries'
+import { formatAgo } from '../lib/format'
 import { ProfileTable } from './NetworkServersPage'
 import type {
   Member,
-  NetworkDeviceProfile,
-  NetworkLinkState,
+  LorawanImportResult,
+  LorawanReconciliation,
   NetworkServer,
   SmsSettings,
   Subtenant,
@@ -782,22 +785,14 @@ function SmsForm({ settings: s, onDone }: { settings: SmsSettings; onDone: () =>
 
 function LorawanNetwork({ tenant }: { tenant: TenantDetail }) {
   const client = useQueryClient()
-  const { me } = useSession()
-  const key = ['tenant-network', tenant.id]
-  const state = useQuery({
-    queryKey: key,
-    queryFn: () => api<NetworkLinkState>(`/tenants/${tenant.id}/network`),
-  })
+  const { me, role } = useSession()
+  const state = useTenantNetwork(tenant.id)
   const servers = useQuery({
     queryKey: ['network-servers'],
     queryFn: () => api<NetworkServer[]>('/network-servers'),
     enabled: me.isSuperAdmin && state.data?.linked === false && !tenant.parent,
   })
-  const profiles = useQuery({
-    queryKey: [...key, 'profiles'],
-    queryFn: () => api<NetworkDeviceProfile[]>(`/tenants/${tenant.id}/network/device-profiles`),
-    enabled: state.data?.linked === true,
-  })
+  const profiles = useDeviceProfiles(tenant.id, state.data?.linked === true)
   const link = useMutation({
     mutationFn: (networkServerId?: string) =>
       api(`/tenants/${tenant.id}/network`, {
@@ -836,7 +831,12 @@ function LorawanNetwork({ tenant }: { tenant: TenantDetail }) {
                 Aucun profil : l’opérateur de la plateforme en crée dans ChirpStack.
               </p>
             ) : (
-              <ProfileTable profiles={profiles.data} />
+              <div className="table-scroll">
+                <ProfileTable profiles={profiles.data} />
+              </div>
+            )}
+            {(me.isSuperAdmin || canAct(role, 'ADMIN')) && (
+              <Reconciliation tenantId={tenant.id} link={s.link} />
             )}
           </>
         ) : s.isSubtenant ? (
@@ -899,5 +899,182 @@ function LorawanNetwork({ tenant }: { tenant: TenantDetail }) {
         )}
       </div>
     </section>
+  )
+}
+
+/**
+ * Rapprochement : objets de l'application ChirpStack de l'espace absents de
+ * SinusIoT (à importer) et objets déclarés dans SinusIoT absents du réseau.
+ */
+function Reconciliation({
+  tenantId,
+  link,
+}: {
+  tenantId: string
+  link: { driftCount: number | null; reconciledAt: string | null }
+}) {
+  const client = useQueryClient()
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const compare = useMutation({
+    mutationFn: () => api<LorawanReconciliation>(`/tenants/${tenantId}/lorawan/reconciliation`),
+    onSuccess: (r) => {
+      setSelected(new Set(r.onlyInNetwork.filter((d) => d.importable).map((d) => d.devEui)))
+      void client.invalidateQueries({ queryKey: ['tenant-network', tenantId] })
+    },
+  })
+  const doImport = useMutation({
+    mutationFn: (devEuis: string[]) =>
+      api<LorawanImportResult>(`/tenants/${tenantId}/lorawan/import`, {
+        method: 'POST',
+        body: JSON.stringify({ devEuis }),
+      }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['overview', tenantId] })
+      void client.invalidateQueries({ queryKey: ['tenant', tenantId] })
+      compare.mutate()
+    },
+  })
+  const r = compare.data
+  const toggle = (eui: string) =>
+    setSelected((cur) => {
+      const next = new Set(cur)
+      if (next.has(eui)) next.delete(eui)
+      else next.add(eui)
+      return next
+    })
+
+  return (
+    <div className="reconcile">
+      <h3 className="sub-title">Rapprochement avec le serveur réseau</h3>
+      <p className="muted small">
+        {link.reconciledAt === null
+          ? 'Jamais fait. SinusIoT compare les deux côtés toutes les heures.'
+          : link.driftCount === 0
+            ? `Aucun écart ${formatAgo(link.reconciledAt)}.`
+            : `${link.driftCount} écart${(link.driftCount ?? 0) > 1 ? 's' : ''} ${formatAgo(link.reconciledAt)}.`}
+      </p>
+      <button
+        type="button"
+        className="button button-quiet"
+        disabled={compare.isPending}
+        onClick={() => compare.mutate()}
+      >
+        {compare.isPending ? 'Comparaison…' : 'Comparer maintenant'}
+      </button>
+      {compare.isError && (
+        <p className="form-error small" role="alert">
+          {compare.error.message}
+        </p>
+      )}
+      {doImport.data && (
+        <p className="small" role="status">
+          {doImport.data.imported.length} objet{doImport.data.imported.length > 1 ? 's' : ''}{' '}
+          importé{doImport.data.imported.length > 1 ? 's' : ''}.
+          {doImport.data.skipped.map((x) => (
+            <span key={x.devEui} className="block">
+              <span className="ident">{x.devEui}</span> non importé : {x.reason}.
+            </span>
+          ))}
+        </p>
+      )}
+      {doImport.isError && (
+        <p className="form-error small" role="alert">
+          {doImport.error.message}
+        </p>
+      )}
+      {r && (
+        <>
+          <p className="small">
+            {r.inBoth} objet{r.inBoth > 1 ? 's' : ''} des deux côtés.
+            {r.driftCount === 0 && ' Les deux côtés concordent.'}
+          </p>
+          {r.onlyInNetwork.length > 0 && (
+            <form
+              className="reconcile-block"
+              onSubmit={(e) => {
+                e.preventDefault()
+                doImport.mutate([...selected])
+              }}
+            >
+              <h4>Seulement dans {r.networkServer}</h4>
+              <p className="muted small">
+                Ces objets existent dans l’application de l’espace mais pas dans SinusIoT : leurs
+                données sont ignorées. L’import les déclare ici ; leurs clés restent dans le serveur
+                réseau.
+              </p>
+              <div className="table-scroll">
+                <table className="members">
+                  <thead>
+                    <tr>
+                      <th scope="col">
+                        <span className="visually-hidden">Importer</span>
+                      </th>
+                      <th scope="col">Nom</th>
+                      <th scope="col">DevEUI</th>
+                      <th scope="col">Profil</th>
+                      <th scope="col">Activité</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.onlyInNetwork.map((d) => (
+                      <tr key={d.devEui}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Importer ${d.name || d.devEui}`}
+                            checked={selected.has(d.devEui)}
+                            disabled={!d.importable}
+                            onChange={() => toggle(d.devEui)}
+                          />
+                        </td>
+                        <td>
+                          {d.name || '—'}
+                          {!d.importable && (
+                            <span className="muted small block">déclaré dans un autre espace</span>
+                          )}
+                        </td>
+                        <td className="ident">{d.devEui}</td>
+                        <td>{d.deviceProfileName ?? '—'}</td>
+                        <td className="muted">
+                          {d.lastSeenAt ? formatAgo(d.lastSeenAt) : 'jamais vu'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="submit"
+                className="button"
+                disabled={selected.size === 0 || doImport.isPending}
+              >
+                {doImport.isPending
+                  ? 'Import…'
+                  : `Importer ${selected.size} objet${selected.size > 1 ? 's' : ''}`}
+              </button>
+            </form>
+          )}
+          {r.onlyInPlatform.length > 0 && (
+            <div className="reconcile-block">
+              <h4>Seulement dans SinusIoT</h4>
+              <p className="muted small">
+                Ces objets sont déclarés ici mais absents de l’application de l’espace : le serveur
+                réseau ne transmet pas leurs messages. Recréez-les dans le serveur réseau ou
+                supprimez-les de SinusIoT.
+              </p>
+              <ul className="plain-list">
+                {r.onlyInPlatform.map((d) => (
+                  <li key={d.id}>
+                    <Link to={`/objets/${d.id}`}>{d.name}</Link>{' '}
+                    <span className="ident muted">{d.devEui}</span>
+                    {d.managed && <span className="muted small"> (créé par SinusIoT)</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   )
 }

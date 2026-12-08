@@ -80,22 +80,28 @@ model DeviceProfile {
 
 /// Objet connecté, quel que soit son protocole.
 model Device {
-  id         String    @id @default(uuid()) @db.Uuid
-  tenantId   String    @map("tenant_id") @db.Uuid
-  projectId  String?   @map("project_id") @db.Uuid
-  profileId  String?   @map("profile_id") @db.Uuid
-  name       String
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  projectId        String?   @map("project_id") @db.Uuid
+  profileId        String?   @map("profile_id") @db.Uuid
+  name             String
   /// Connecteur source (chirpstack, direct…) et identifiant chez la source (DevEUI, IMEI…).
-  source     String
-  externalId String    @map("external_id")
-  enabled    Boolean   @default(true)
+  source           String
+  externalId       String    @map("external_id")
+  enabled          Boolean   @default(true)
   /// Position fixe de l'objet (WGS 84), pour la carte.
-  latitude   Float?
-  longitude  Float?
-  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  latitude         Float?
+  longitude        Float?
+  lastSeenAt       DateTime? @map("last_seen_at") @db.Timestamptz(3)
   /// Données ouvertes : mesures lisibles sans authentification (/open).
-  isPublic   Boolean   @default(false) @map("is_public")
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  isPublic         Boolean   @default(false) @map("is_public")
+  /// LoRaWAN : objet créé (ou importé) par SinusIoT dans le serveur réseau de son espace.
+  networkManaged   Boolean   @default(false) @map("network_managed")
+  /// LoRaWAN : profil d'objet du serveur réseau.
+  networkProfileId String?   @map("network_profile_id")
+  /// LoRaWAN : JoinEUI (AppEUI), 16 caractères hexadécimaux.
+  joinEui          String?   @map("join_eui")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   project    Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
@@ -450,11 +456,14 @@ model NetworkServer {
 /// Correspondance d'un espace SinusIoT avec un locataire et une application du serveur réseau.
 /// Un espace principal a son propre locataire ; un sous-espace, une application dans celui de son parent.
 model NetworkLink {
-  tenantId              String   @id @map("tenant_id") @db.Uuid
-  networkServerId       String   @map("network_server_id") @db.Uuid
-  externalTenantId      String   @map("external_tenant_id")
-  externalApplicationId String   @map("external_application_id")
-  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenantId              String    @id @map("tenant_id") @db.Uuid
+  networkServerId       String    @map("network_server_id") @db.Uuid
+  externalTenantId      String    @map("external_tenant_id")
+  externalApplicationId String    @map("external_application_id")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Dernier rapprochement : objets présents d'un seul côté (null : jamais fait).
+  driftCount            Int?      @map("drift_count")
+  reconciledAt          DateTime? @map("reconciled_at") @db.Timestamptz(3)
 
   tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   networkServer NetworkServer @relation(fields: [networkServerId], references: [id], onDelete: Restrict)

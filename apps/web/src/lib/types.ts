@@ -77,6 +77,10 @@ export interface Device {
   longitude: number | null
   lastSeenAt: string | null
   isPublic: boolean
+  /** Objet LoRaWAN créé (ou importé) par SinusIoT dans le serveur réseau. */
+  networkManaged: boolean
+  networkProfileId: string | null
+  joinEui: string | null
   createdAt: string
 }
 
@@ -268,6 +272,9 @@ export interface NetworkLinkState {
     externalTenantId: string
     externalApplicationId: string
     createdAt: string
+    /** Écarts au dernier rapprochement ; null : jamais fait. */
+    driftCount: number | null
+    reconciledAt: string | null
   } | null
   parentLinked: boolean | null
 }
@@ -281,4 +288,40 @@ export interface NetworkDeviceProfile {
   supportsClassB: boolean
   supportsClassC: boolean
   tenantId: string | null
+}
+
+/** État d'un objet LoRaWAN dans le serveur réseau de son espace. */
+export type LorawanStatus =
+  | { linked: false }
+  | {
+      linked: true
+      networkServer: { id: string; name: string }
+      managed: boolean
+      present: boolean
+      inSpaceApplication: boolean
+      deviceProfileId: string | null
+      joinEui: string | null
+      disabled: boolean | null
+      lastSeenAt: string | null
+      activation: { devAddr: string; fCntUp: number } | null
+    }
+
+export interface LorawanReconciliation {
+  networkServer: string
+  inBoth: number
+  driftCount: number
+  onlyInNetwork: Array<{
+    devEui: string
+    name: string
+    deviceProfileId: string
+    deviceProfileName: string | null
+    lastSeenAt: string | null
+    importable: boolean
+  }>
+  onlyInPlatform: Array<{ id: string; devEui: string; name: string; managed: boolean }>
+}
+
+export interface LorawanImportResult {
+  imported: string[]
+  skipped: Array<{ devEui: string; reason: string }>
 }

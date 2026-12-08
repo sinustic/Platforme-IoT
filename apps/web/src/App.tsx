@@ -6,6 +6,7 @@ import { SessionProvider } from './lib/session'
 import { DeviceDetailPage } from './pages/DeviceDetailPage'
 import { DevicesPage } from './pages/DevicesPage'
 import { GatewayPage } from './pages/GatewayPage'
+import { IntegrationsPage } from './pages/IntegrationsPage'
 import { NetworkPage } from './pages/NetworkPage'
 import { LoginPage } from './pages/LoginPage'
 
@@ -22,6 +23,7 @@ export default function App() {
             <Route path="objets" element={<DevicesPage />} />
             <Route path="objets/:id" element={<DeviceDetailPage />} />
             <Route path="alertes" element={<AlertsPage />} />
+            <Route path="integrations" element={<IntegrationsPage />} />
             <Route path="reseau" element={<NetworkPage />} />
             <Route path="reseau/:id" element={<GatewayPage />} />
             <Route

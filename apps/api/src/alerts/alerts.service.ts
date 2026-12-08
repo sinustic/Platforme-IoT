@@ -9,6 +9,7 @@ import {
   resolvedText,
   type Operator,
 } from './conditions.js';
+import { WebhooksService } from '../webhooks/webhooks.service.js';
 import { EmailSender, SmsSender } from './senders.js';
 
 /** Verrou PostgreSQL : une seule instance de l'API cherche les objets muets à la fois. */
@@ -32,6 +33,7 @@ export class AlertsService {
     private readonly prisma: PrismaService,
     private readonly sms: SmsSender,
     private readonly email: EmailSender,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   /** Appelé après chaque message stocké. */
@@ -141,6 +143,7 @@ export class AlertsService {
     }
     this.logger.log(alert.message);
     void this.notify(alert, rule, 'opened', alert.message);
+    this.toWebhooks(device, 'opened', alert, rule);
     return alert;
   }
 
@@ -165,6 +168,27 @@ export class AlertsService {
     const text = resolvedText(rule, device.name, value);
     this.logger.log(text);
     void this.notify(active, rule, 'resolved', text);
+    this.toWebhooks(
+      device,
+      'resolved',
+      { ...active, resolvedAt: new Date() },
+      rule,
+    );
+  }
+
+  private toWebhooks(
+    device: Device,
+    event: 'opened' | 'resolved',
+    alert: Alert,
+    rule: AlertRule,
+  ) {
+    void this.webhooks
+      .onAlert(device, event, alert, {
+        id: rule.id,
+        name: rule.name,
+        kind: rule.kind,
+      })
+      .catch((e) => this.logger.error(`webhooks : ${String(e)}`));
   }
 
   /** Envoie SMS et e-mails sans bloquer l'ingestion ; chaque envoi est tracé. */

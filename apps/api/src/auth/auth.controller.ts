@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -11,6 +12,7 @@ import { AuthService } from './auth.service.js';
 import { CurrentPrincipal, Public } from './decorators.js';
 import type { Principal } from './principal.js';
 
+@ApiTags('Connexion')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}

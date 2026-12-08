@@ -1,10 +1,10 @@
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useActiveAlerts, useNetwork } from '../lib/queries'
-import { useSession } from '../lib/session'
+import { canAct, useSession } from '../lib/session'
 import { Wordmark } from './Wordmark'
 
 export function Layout() {
-  const { me, tenants, tenant, selectTenant, logout } = useSession()
+  const { me, tenants, tenant, role, selectTenant, logout } = useSession()
   const { pathname } = useLocation()
   // La supervision du réseau ne dépend d'aucun espace.
   const needsTenant = !pathname.startsWith('/reseau')
@@ -33,6 +33,7 @@ export function Layout() {
             {tenant && <AlertCount tenantId={tenant.id} />}
           </NavLink>
           <NavLink to="/carte">Carte</NavLink>
+          {canAct(role, 'OPERATOR') && <NavLink to="/integrations">Intégrations</NavLink>}
           {me.isSuperAdmin && (
             <NavLink to="/reseau" className="rail-nav-platform">
               Réseau

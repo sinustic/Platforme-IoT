@@ -122,7 +122,7 @@ export function GatewayPage() {
       <section className="section">
         <h2>Qualité radio</h2>
         {radio.data && radio.data.frames > 0 ? (
-          <div className="radio">
+          <div className="radio-quality">
             <dl className="latest">
               <div>
                 <dt>SNR médian</dt>

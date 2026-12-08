@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -14,6 +15,7 @@ import type { Principal } from '../auth/principal.js';
 import { CreateMqttCredentialDto } from './mqtt-credential.dto.js';
 import { MqttCredentialsService } from './mqtt-credentials.service.js';
 
+@ApiTags('Comptes MQTT')
 @Controller('tenants/:id/mqtt-credentials')
 export class MqttCredentialsController {
   constructor(

@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AlertsModule } from './alerts/alerts.module.js';
 import { NetworkModule } from './network/network.module.js';
+import { WebhooksModule } from './webhooks/webhooks.module.js';
+import { OpenDataModule } from './open-data/open-data.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DevicesModule } from './devices/devices.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -24,6 +26,8 @@ import { TenantsModule } from './tenants/tenants.module.js';
     MqttModule,
     AlertsModule,
     NetworkModule,
+    WebhooksModule,
+    OpenDataModule,
   ],
 })
 export class AppModule {}

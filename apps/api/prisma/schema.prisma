@@ -26,6 +26,7 @@ model Tenant {
   mqttCredentials MqttCredential[]
   alertRules      AlertRule[]
   alerts          Alert[]
+  webhooks        Webhook[]
 
   @@map("tenants")
 }
@@ -75,6 +76,8 @@ model Device {
   latitude   Float?
   longitude  Float?
   lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  /// Données ouvertes : mesures lisibles sans authentification (/open).
+  isPublic   Boolean   @default(false) @map("is_public")
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -82,6 +85,7 @@ model Device {
   profile    DeviceProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
   alertRules AlertRule[]
   alerts     Alert[]
+  webhooks   Webhook[]
 
   @@unique([source, externalId])
   @@index([tenantId])
@@ -338,4 +342,58 @@ model GatewayIncident {
 
   @@index([gatewayId, startedAt(sort: Desc)])
   @@map("gateway_incidents")
+}
+
+/// Adresse d'un client qui reçoit les mesures et les alertes en temps réel.
+model Webhook {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  /// Limite aux messages d'un objet ; null = tous les objets du locataire.
+  deviceId       String?   @map("device_id") @db.Uuid
+  name           String
+  url            String
+  /// Secret de signature HMAC-SHA256 des envois.
+  secret         String
+  /// measurement, alert
+  events         String[]
+  enabled        Boolean   @default(true)
+  /// Envois abandonnés d'affilée ; le webhook se désactive au-delà du seuil.
+  failureStreak  Int       @default(0) @map("failure_streak")
+  disabledReason String?   @map("disabled_reason")
+  lastSuccessAt  DateTime? @map("last_success_at") @db.Timestamptz(3)
+  lastFailureAt  DateTime? @map("last_failure_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  device     Device?           @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@index([tenantId])
+  @@map("webhooks")
+}
+
+enum DeliveryStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+/// Un envoi vers un webhook, avec ses tentatives.
+model WebhookDelivery {
+  id             String         @id @default(uuid()) @db.Uuid
+  webhookId      String         @map("webhook_id") @db.Uuid
+  event          String
+  payload        Json
+  status         DeliveryStatus @default(PENDING)
+  attempts       Int            @default(0)
+  nextAttemptAt  DateTime       @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  lastStatusCode Int?           @map("last_status_code")
+  lastError      String?        @map("last_error")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  deliveredAt    DateTime?      @map("delivered_at") @db.Timestamptz(3)
+
+  webhook Webhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@index([webhookId, createdAt(sort: Desc)])
+  @@map("webhook_deliveries")
 }

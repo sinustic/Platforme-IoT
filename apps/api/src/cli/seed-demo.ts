@@ -458,6 +458,46 @@ await prisma.alert.createMany({
 });
 void silence;
 
+// Données ouvertes et intégrations.
+await prisma.device.update({
+  where: { id: created.get('a840410001810003')! },
+  data: { isPublic: true },
+});
+const hook = await prisma.webhook.create({
+  data: {
+    tenantId: tenant.id,
+    name: 'Tableau de bord de la mairie',
+    url: 'https://tableau.exemple.bj/sinusiot',
+    secret: 'whsec_demo_non_secret',
+    events: ['measurement', 'alert'],
+    lastSuccessAt: new Date(now - 4 * minute),
+  },
+});
+await prisma.webhookDelivery.createMany({
+  data: [
+    ...[4, 24, 44].map((m) => ({
+      webhookId: hook.id,
+      event: 'measurement.received',
+      payload: {},
+      status: 'SUCCEEDED' as const,
+      attempts: 1,
+      lastStatusCode: 200,
+      createdAt: new Date(now - m * minute),
+      deliveredAt: new Date(now - m * minute + 800),
+    })),
+    {
+      webhookId: hook.id,
+      event: 'alert.opened',
+      payload: {},
+      status: 'SUCCEEDED' as const,
+      attempts: 2,
+      lastStatusCode: 200,
+      createdAt: new Date(now - 2 * hour),
+      deliveredAt: new Date(now - 2 * hour + 31_000),
+    },
+  ],
+});
+
 console.log(`\nConnexion : ${EMAIL} / ${PASSWORD}`);
 console.log(`Supervision réseau : ${NETWORK_EMAIL} / ${PASSWORD}`);
 await prisma.$disconnect();

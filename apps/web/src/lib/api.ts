@@ -60,3 +60,26 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
+
+/** Télécharge un fichier de l'API (avec le jeton) sous le nom proposé par le serveur. */
+export async function download(path: string, fallbackName: string): Promise<void> {
+  const token = getToken()
+  const res = await fetch(`/api/v1${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  }).catch(() => {
+    throw new ApiError(0, 'Serveur injoignable. Vérifiez votre connexion.')
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    const message = Array.isArray(body.message) ? body.message.join(', ') : body.message
+    throw new ApiError(res.status, message ?? `Erreur ${res.status}`)
+  }
+  const name =
+    /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

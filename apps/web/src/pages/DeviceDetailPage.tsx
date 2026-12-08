@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { StateBadge } from '../components/DeviceBits'
+import { ExportCsv } from '../components/ExportCsv'
 import { SeriesChart } from '../components/SeriesChart'
 import { AlertList } from './AlertsPage'
 import { api } from '../lib/api'
@@ -104,6 +105,13 @@ export function DeviceDetailPage() {
       {measure && (
         <MeasureHistory deviceId={d.id} names={numeric} name={measure} onName={setChosen} />
       )}
+
+      <section aria-labelledby="export-title">
+        <h2 id="export-title">Exporter les mesures</h2>
+        <ExportCsv path={`/devices/${d.id}/measurements/export.csv`} label="Télécharger le CSV" />
+      </section>
+
+      {canAct(role, 'ADMIN') && <OpenDataSwitch device={d} />}
 
       {canAct(role, 'OPERATOR') && <PositionForm device={d} />}
     </div>
@@ -294,6 +302,50 @@ function DeviceAlerts({ tenantId, deviceId }: { tenantId: string; deviceId: stri
     <section aria-labelledby="device-alerts-title">
       <h2 id="device-alerts-title">Alertes en cours</h2>
       <AlertList query={query} empty="" />
+    </section>
+  )
+}
+
+/** Données ouvertes : publier les mesures de l'objet sans authentification. */
+function OpenDataSwitch({ device }: { device: Device }) {
+  const client = useQueryClient()
+  const save = useMutation({
+    mutationFn: (isPublic: boolean) =>
+      api<Device>(`/devices/${device.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isPublic }),
+      }),
+    onSuccess: (d) => client.setQueryData(['device', device.id], d),
+  })
+  const link = `${location.origin}/api/v1/open/devices/${device.id}`
+  return (
+    <section aria-labelledby="open-title">
+      <h2 id="open-title">Données ouvertes</h2>
+      <div className="panel open-data">
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={device.isPublic}
+            disabled={save.isPending}
+            onChange={(e) => save.mutate(e.target.checked)}
+          />
+          Publier les mesures de cet objet
+        </label>
+        <p className="muted small">
+          Le nom, la position et les mesures deviennent lisibles par tous, sans compte, sous licence
+          libre. L’identifiant technique et les autres objets restent privés.
+        </p>
+        {device.isPublic && (
+          <p className="small">
+            Adresse publique : <a href={link}>{link}</a>
+          </p>
+        )}
+        {save.isError && (
+          <p className="form-error" role="alert">
+            {save.error.message}
+          </p>
+        )}
+      </div>
     </section>
   )
 }

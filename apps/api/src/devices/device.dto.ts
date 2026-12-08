@@ -45,6 +45,11 @@ export class CreateDeviceDto {
   @IsOptional()
   @IsLongitude()
   longitude?: number | null;
+
+  /** Données ouvertes : mesures, nom et position publiés sans authentification (/open). */
+  @IsOptional()
+  @IsBoolean()
+  isPublic?: boolean;
 }
 
 export class UpdateDeviceDto {
@@ -67,4 +72,9 @@ export class UpdateDeviceDto {
   @IsOptional()
   @IsLongitude()
   longitude?: number | null;
+
+  /** Données ouvertes : mesures, nom et position publiés sans authentification (/open). */
+  @IsOptional()
+  @IsBoolean()
+  isPublic?: boolean;
 }

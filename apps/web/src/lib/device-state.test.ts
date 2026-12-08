@@ -13,6 +13,7 @@ const device = (patch: Partial<Device>): Device => ({
   latitude: null,
   longitude: null,
   lastSeenAt: null,
+  isPublic: false,
   createdAt: '2027-01-01T00:00:00Z',
   ...patch,
 })

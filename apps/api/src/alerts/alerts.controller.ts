@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import {
   Body,
   Controller,
@@ -22,6 +23,7 @@ import {
 } from './alert-rule.dto.js';
 import { AlertsService } from './alerts.service.js';
 
+@ApiTags('Alertes')
 @Controller()
 export class AlertsController {
   constructor(

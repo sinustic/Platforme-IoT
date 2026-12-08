@@ -60,3 +60,21 @@ L'import respecte les quotas d'objets de l'espace et de son parent ; il renvoie 
 - **Objets, Ajouter un objet** : dans un espace raccordé, la case « Créer aussi l'objet dans le serveur réseau » (cochée) fait apparaître le profil, le JoinEUI et l'AppKey, avec un bouton « Générer ».
 - **Fiche d'un objet LoRaWAN**, section Réseau LoRaWAN : présence dans le serveur, profil, session (DevAddr, compteur de trames), changement de profil et de clé.
 - **Espace, Réseau LoRaWAN** : rapprochement, avec sélection des objets à importer.
+
+## Position estimée par le réseau
+
+`GET /devices/:id/location/estimate?period=24h|7d` (lecteur) estime la position d'un objet LoRaWAN (ChirpStack ou serveur tiers) d'après les passerelles qui l'ont reçu sur la période et dont la position est connue :
+
+```json
+{
+  "period": "24h",
+  "estimate": { "latitude": 6.4705, "longitude": 2.5605, "radiusM": 3244, "method": "weighted-centroid", "gateways": 2 },
+  "declared": { "latitude": 6.4969, "longitude": 2.6289 },
+  "distanceFromDeclaredM": 8108,
+  "gateways": [{ "id": "b827ebfffe000002", "name": "Porto-Novo Ouando", "latitude": 6.5023, "longitude": 2.6036, "rssi": -97.4, "snr": 4.1, "frames": 288, "located": true }]
+}
+```
+
+Méthode : chaque passerelle donne une distance probable d'après le RSSI moyen (modèle log-distance, 14 dBm émis, exposant 2,7) ; l'estimation est le barycentre des passerelles pondéré par l'inverse du carré de ces distances. Avec une seule passerelle, l'objet est placé sur elle et le rayon est sa portée probable. La précision est de l'ordre du kilomètre en ville : l'estimation sert à retrouver un objet ou à vérifier sa position déclarée. `estimate` vaut `null` sans trame reçue ou sans passerelle placée.
+
+Dans l'interface, la fiche d'un objet LoRaWAN montre la zone probable sur une carte, avec les passerelles et la position déclarée, et un bouton « Utiliser comme position de l'objet » (opérateur).

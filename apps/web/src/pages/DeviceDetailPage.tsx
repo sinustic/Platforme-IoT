@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { StateBadge } from '../components/DeviceBits'
@@ -16,7 +16,16 @@ import {
 } from '../lib/format'
 import { canAct, useSession } from '../lib/session'
 import { randomAppKey, useDeviceProfiles } from '../lib/queries'
-import type { Alert, Device, LatestValue, LorawanStatus, Series } from '../lib/types'
+import type {
+  Alert,
+  Device,
+  LatestValue,
+  LocationEstimate,
+  LorawanStatus,
+  Series,
+} from '../lib/types'
+
+const EstimateMap = lazy(() => import('../components/EstimateMap'))
 
 const RANGES = [
   { key: '24h', label: '24 heures', ms: 86400_000 },
@@ -120,7 +129,9 @@ export function DeviceDetailPage() {
 
       {canAct(role, 'ADMIN') && <OpenDataSwitch device={d} />}
 
-      {canAct(role, 'OPERATOR') && <PositionForm device={d} />}
+      {d.source !== 'direct' && <NetworkLocation device={d} canEdit={canAct(role, 'OPERATOR')} />}
+
+      {canAct(role, 'OPERATOR') && <PositionForm key={`${d.latitude},${d.longitude}`} device={d} />}
     </div>
   )
 }
@@ -542,6 +553,111 @@ function LorawanPanel({ device, canEdit }: { device: Device; canEdit: boolean })
     <section aria-labelledby="lorawan-device-title">
       <h2 id="lorawan-device-title">Réseau LoRaWAN</h2>
       <div className="panel lorawan-panel">{body}</div>
+    </section>
+  )
+}
+
+const distanceText = (m: number) =>
+  m < 1000 ? `${Math.round(m / 10) * 10} m` : `${formatNumber(m / 1000, 1)} km`
+
+/** Position approchée d'après les passerelles qui reçoivent l'objet. */
+function NetworkLocation({ device, canEdit }: { device: Device; canEdit: boolean }) {
+  const client = useQueryClient()
+  const [period, setPeriod] = useState<'24h' | '7d'>('24h')
+  const query = useQuery({
+    queryKey: ['device', device.id, 'location', period, device.latitude, device.longitude],
+    queryFn: () =>
+      api<LocationEstimate>(`/devices/${device.id}/location/estimate?period=${period}`),
+  })
+  const apply = useMutation({
+    mutationFn: (pos: { latitude: number; longitude: number }) =>
+      api<Device>(`/devices/${device.id}`, { method: 'PATCH', body: JSON.stringify(pos) }),
+    onSuccess: (d) => {
+      client.setQueryData(['device', device.id], d)
+      void client.invalidateQueries({ queryKey: ['overview', d.tenantId] })
+    },
+  })
+  const data = query.data
+  const e = data?.estimate
+
+  return (
+    <section aria-labelledby="estimate-title">
+      <div className="history-head">
+        <h2 id="estimate-title">Position estimée par le réseau</h2>
+        <div className="segmented" role="group" aria-label="Période">
+          {(['24h', '7d'] as const).map((p) => (
+            <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}>
+              {p === '24h' ? '24 heures' : '7 jours'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="panel estimate">
+        {query.isPending ? (
+          <p className="muted small">Calcul…</p>
+        ) : query.isError ? (
+          <p className="form-error small">{query.error.message}</p>
+        ) : !e ? (
+          <p className="muted">
+            {data!.gateways.length === 0
+              ? 'Aucune trame reçue sur la période : pas d’estimation possible.'
+              : 'Les passerelles qui ont reçu l’objet n’ont pas de position connue.'}
+          </p>
+        ) : (
+          <>
+            <p>
+              {e.method === 'single-gateway'
+                ? `Une seule passerelle reçoit l’objet : il se trouve dans un rayon d’environ ${distanceText(e.radiusM)} autour d’elle.`
+                : `D’après ${e.gateways} passerelles, l’objet se trouve dans un rayon d’environ ${distanceText(e.radiusM)} autour du point estimé.`}
+              {data!.distanceFromDeclaredM !== null &&
+                ` Sa position déclarée est à ${distanceText(data!.distanceFromDeclaredM)} de l’estimation.`}
+            </p>
+            <Suspense fallback={<div className="map map-small" aria-busy="true" />}>
+              <EstimateMap data={data!} />
+            </Suspense>
+            <ul className="map-legend small" aria-label="Légende">
+              <li>
+                <span className="key key-zone" aria-hidden="true" /> Zone probable
+              </li>
+              <li>
+                <span className="key key-gateway" aria-hidden="true" /> Passerelle qui reçoit
+                l’objet
+              </li>
+              {data!.declared && (
+                <li>
+                  <span className="key key-declared" aria-hidden="true" /> Position déclarée
+                </li>
+              )}
+            </ul>
+            <p className="muted small">
+              Estimation tirée de la force du signal reçu par chaque passerelle : utile pour
+              retrouver un objet ou vérifier sa position, pas pour le suivre.
+            </p>
+            {canEdit && (
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  disabled={apply.isPending}
+                  onClick={() => apply.mutate({ latitude: e.latitude, longitude: e.longitude })}
+                >
+                  Utiliser comme position de l’objet
+                </button>
+                {apply.isSuccess && (
+                  <span className="small" role="status">
+                    Position enregistrée.
+                  </span>
+                )}
+                {apply.isError && (
+                  <span className="form-error small" role="alert">
+                    {apply.error.message}
+                  </span>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </section>
   )
 }

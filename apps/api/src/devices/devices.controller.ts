@@ -10,7 +10,9 @@ import {
   Patch,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
+import { IsIn, IsOptional } from 'class-validator';
 import { AccessService } from '../auth/access.service.js';
 import { CurrentPrincipal } from '../auth/decorators.js';
 import type { Principal } from '../auth/principal.js';
@@ -22,6 +24,17 @@ import {
   UpdateDeviceDto,
 } from './device.dto.js';
 import { DevicesService } from './devices.service.js';
+import {
+  DeviceLocationService,
+  LOCATION_PERIODS,
+  type LocationPeriod,
+} from '../location/device-location.service.js';
+
+class LocationQuery {
+  @IsOptional()
+  @IsIn(Object.keys(LOCATION_PERIODS))
+  period?: LocationPeriod;
+}
 
 @ApiTags('Objets')
 @Controller()
@@ -30,6 +43,7 @@ export class DevicesController {
     private readonly devices: DevicesService,
     private readonly access: AccessService,
     private readonly lorawan: LorawanDevicesService,
+    private readonly location: DeviceLocationService,
   ) {}
 
   @Post('tenants/:tenantId/devices')
@@ -102,6 +116,20 @@ export class DevicesController {
   }
 
   // --- LoRaWAN ---
+
+  /**
+   * Position approchée d'après les passerelles qui ont reçu l'objet
+   * (`period` : 24h ou 7d). Rôle : lecteur.
+   */
+  @Get('devices/:id/location/estimate')
+  async locationEstimate(
+    @CurrentPrincipal() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() q: LocationQuery,
+  ) {
+    const device = await this.access.assertDevice(p, id, 'VIEWER');
+    return this.location.estimate(device, q.period ?? '24h');
+  }
 
   /** État de l'objet dans le serveur réseau de son espace (présence, session, dernière trame). */
   @Get('devices/:id/lorawan')

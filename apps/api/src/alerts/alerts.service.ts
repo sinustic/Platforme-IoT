@@ -203,7 +203,7 @@ export class AlertsService {
       ...rule.smsTo.map((to) => ({
         channel: 'SMS' as const,
         to,
-        send: () => this.sms.send(to, text),
+        send: () => this.sms.send(to, text, rule.tenantId),
       })),
       ...rule.emailTo.map((to) => ({
         channel: 'EMAIL' as const,
@@ -214,8 +214,10 @@ export class AlertsService {
     await Promise.all(
       jobs.map(async (job) => {
         let error: string | null = null;
+        let route: string | null = null;
         try {
-          await job.send();
+          const r = await job.send();
+          if (typeof r === 'string') route = r;
         } catch (e) {
           error = e instanceof Error ? e.message : String(e);
           this.logger.warn(`${job.channel} vers ${job.to} en échec : ${error}`);
@@ -229,6 +231,7 @@ export class AlertsService {
               event,
               ok: !error,
               error,
+              route,
             },
           })
           .catch((e) =>

@@ -1,52 +1,107 @@
 import { Injectable, Logger } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  sendTwilio,
+  sendWith,
+  type SmsProviderConfig,
+} from '../sms/providers.js';
+import { open } from '../sms/secret-box.js';
+import { checkUrl } from '../webhooks/webhook-url.js';
+
+/** Le quota mensuel de SMS de la plateforme est atteint pour ce locataire. */
+export class SmsQuotaError extends Error {}
+
+export type SmsRoute = 'platform' | 'tenant';
 
 /**
- * Envoi des SMS. Fournisseur choisi par SMS_PROVIDER :
- * - `log` (défaut) : le SMS est seulement écrit dans le journal (développement) ;
- * - `twilio` : API Twilio (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM).
- * Un agrégateur local (MTN, Moov…) s'ajoutera ici sans toucher au reste.
+ * Envoi des SMS.
+ *
+ * Sans locataire (astreinte réseau) ou pour un locataire en mode PLATFORM :
+ * fournisseur de la plateforme, choisi par SMS_PROVIDER (`log` par défaut,
+ * le SMS est seulement journalisé ; `twilio` avec TWILIO_ACCOUNT_SID,
+ * TWILIO_AUTH_TOKEN, TWILIO_FROM), dans la limite du quota mensuel du locataire.
+ *
+ * Pour un locataire en mode OWN : son propre compte (Twilio ou agrégateur
+ * HTTP), sans quota. Un sous-espace utilise les réglages de son parent.
  */
 @Injectable()
 export class SmsSender {
   private readonly logger = new Logger('SMS');
 
-  async send(to: string, text: string): Promise<void> {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async send(to: string, text: string, tenantId?: string): Promise<SmsRoute> {
+    if (tenantId) {
+      const owner = await this.billingTenant(tenantId);
+      if (owner.smsMode === 'OWN' && owner.smsProviderConfig) {
+        const config = JSON.parse(
+          open(owner.smsProviderConfig),
+        ) as SmsProviderConfig;
+        if (config.provider === 'http') {
+          // Même garde que les webhooks : pas d'envoi vers le réseau interne.
+          const problem = await checkUrl(config.url);
+          if (problem) throw new Error(`agrégateur SMS : ${problem}`);
+        }
+        await sendWith(config, to, text);
+        return 'tenant';
+      }
+      if (owner.smsQuotaMonthly !== null) {
+        const used = await this.platformUsage(owner.id);
+        if (used >= owner.smsQuotaMonthly)
+          throw new SmsQuotaError(
+            `quota SMS mensuel atteint (${owner.smsQuotaMonthly})`,
+          );
+      }
+    }
+    await this.platform(to, text);
+    return 'platform';
+  }
+
+  /** Le locataire qui porte les réglages SMS : le parent pour un sous-espace. */
+  async billingTenant(tenantId: string) {
+    const t = await this.prisma.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      include: { parent: true },
+    });
+    return t.parent ?? t;
+  }
+
+  /** SMS envoyés ce mois-ci (UTC) par la plateforme, sous-espaces compris. */
+  async platformUsage(ownerId: string, now = new Date()): Promise<number> {
+    const month = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+    );
+    return this.prisma.notification.count({
+      where: {
+        channel: 'SMS',
+        ok: true,
+        route: 'platform',
+        sentAt: { gte: month },
+        alert: {
+          tenant: { OR: [{ id: ownerId }, { parentId: ownerId }] },
+        },
+      },
+    });
+  }
+
+  private async platform(to: string, text: string): Promise<void> {
     const provider = process.env.SMS_PROVIDER ?? 'log';
     if (provider === 'log') {
       this.logger.log(`→ ${to} : ${text}`);
       return;
     }
-    if (provider === 'twilio') return this.twilio(to, text);
-    throw new Error(`SMS_PROVIDER inconnu : ${provider}`);
-  }
-
-  private async twilio(to: string, text: string): Promise<void> {
-    const sid = process.env.TWILIO_ACCOUNT_SID;
-    const token = process.env.TWILIO_AUTH_TOKEN;
-    const from = process.env.TWILIO_FROM;
-    if (!sid || !token || !from)
-      throw new Error(
-        'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN et TWILIO_FROM requis',
-      );
-    const res = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({ To: to, From: from, Body: text }),
-        signal: AbortSignal.timeout(10_000),
-      },
-    );
-    if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { message?: string };
-      throw new Error(
-        `Twilio ${res.status} : ${body.message ?? res.statusText}`,
-      );
+    if (provider === 'twilio') {
+      const accountSid = process.env.TWILIO_ACCOUNT_SID;
+      const authToken = process.env.TWILIO_AUTH_TOKEN;
+      const from = process.env.TWILIO_FROM;
+      if (!accountSid || !authToken || !from)
+        throw new Error(
+          'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN et TWILIO_FROM requis',
+        );
+      return sendTwilio({ accountSid, authToken, from }, to, text);
     }
+    throw new Error(`SMS_PROVIDER inconnu : ${provider}`);
   }
 }
 

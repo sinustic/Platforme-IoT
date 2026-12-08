@@ -13,10 +13,25 @@ datasource db {
 
 /// Organisation cliente avec son espace isolé.
 model Tenant {
-  id        String   @id @default(uuid()) @db.Uuid
-  slug      String   @unique
-  name      String
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                String   @id @default(uuid()) @db.Uuid
+  slug              String   @unique
+  name              String
+  /// Sous-espace : rattaché à un locataire (un seul niveau). Ses membres n'ont aucun droit sur le parent.
+  parentId          String?  @map("parent_id") @db.Uuid
+  /// Quota d'objets ; pour un parent, il couvre aussi ses sous-espaces. null = illimité.
+  maxDevices        Int?     @map("max_devices")
+  /// Nombre de sous-espaces que le locataire peut créer. null = illimité.
+  maxSubtenants     Int?     @map("max_subtenants")
+  /// SMS : fournisseur de la plateforme (avec quota) ou compte propre du locataire.
+  smsMode           SmsMode  @default(PLATFORM) @map("sms_mode")
+  /// SMS mensuels par le fournisseur de la plateforme. null = illimité.
+  smsQuotaMonthly   Int?     @map("sms_quota_monthly")
+  /// Réglages du fournisseur propre (JSON chiffré AES-256-GCM).
+  smsProviderConfig String?  @map("sms_provider_config")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  parent     Tenant?  @relation("Subtenants", fields: [parentId], references: [id], onDelete: Restrict)
+  subtenants Tenant[] @relation("Subtenants")
 
   projects        Project[]
   profiles        DeviceProfile[]
@@ -28,6 +43,7 @@ model Tenant {
   alerts          Alert[]
   webhooks        Webhook[]
 
+  @@index([parentId])
   @@map("tenants")
 }
 
@@ -281,6 +297,11 @@ model Alert {
   @@map("alerts")
 }
 
+enum SmsMode {
+  PLATFORM
+  OWN
+}
+
 enum NotificationChannel {
   SMS
   EMAIL
@@ -296,6 +317,8 @@ model Notification {
   event   String
   ok      Boolean
   error   String?
+  /// SMS : `platform` (compté dans le quota) ou `tenant` (compte propre).
+  route   String?
   sentAt  DateTime            @default(now()) @map("sent_at") @db.Timestamptz(3)
 
   alert Alert @relation(fields: [alertId], references: [id], onDelete: Cascade)

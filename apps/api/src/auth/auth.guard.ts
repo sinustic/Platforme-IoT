@@ -10,7 +10,7 @@ import type { Request } from 'express';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hashApiKey } from './api-key.util.js';
 import { IS_PUBLIC } from './decorators.js';
-import type { Principal } from './principal.js';
+import { ROLE_RANK, type Principal } from './principal.js';
 
 export interface JwtPayload {
   sub: string;
@@ -64,12 +64,26 @@ export class AuthGuard implements CanActivate {
       include: { memberships: true },
     });
     if (!user) throw new UnauthorizedException('compte introuvable');
+    const roles = new Map(user.memberships.map((m) => [m.tenantId, m.role]));
+    // Un membre d'un espace a le même rôle dans ses sous-espaces (jamais l'inverse).
+    if (roles.size && !user.isSuperAdmin) {
+      const children = await this.prisma.tenant.findMany({
+        where: { parentId: { in: [...roles.keys()] } },
+        select: { id: true, parentId: true },
+      });
+      for (const c of children) {
+        const inherited = roles.get(c.parentId!)!;
+        const own = roles.get(c.id);
+        if (!own || ROLE_RANK[inherited] > ROLE_RANK[own])
+          roles.set(c.id, inherited);
+      }
+    }
     return {
       kind: 'user',
       userId: user.id,
       email: user.email,
       isSuperAdmin: user.isSuperAdmin,
-      roles: new Map(user.memberships.map((m) => [m.tenantId, m.role])),
+      roles,
     };
   }
 

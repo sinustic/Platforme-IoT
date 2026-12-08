@@ -1257,3 +1257,115 @@ h3 {
   gap: 0.5rem;
   font-weight: 600;
 }
+
+/* Espace : membres, sous-espaces, SMS (jalon 7, partie 2) */
+.members {
+  inline-size: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 0.95rem;
+}
+.members th,
+.members td {
+  text-align: start;
+  padding: 0.55rem 0.9rem;
+  border-block-start: 1px solid var(--line-soft);
+}
+.members thead th {
+  border-block-start: 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.member-email {
+  word-break: break-all;
+}
+.row-actions {
+  text-align: end;
+}
+.form-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+.hook-form .full {
+  flex-basis: 100%;
+}
+.hook-form textarea {
+  font: 0.9rem/1.4 ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  inline-size: 100%;
+  resize: vertical;
+}
+.hook-form .hint {
+  font-weight: 400;
+}
+.sub {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.inline-form input {
+  inline-size: 9rem;
+}
+.sms {
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
+}
+.sms p {
+  margin: 0;
+}
+.sms-meter {
+  display: grid;
+  gap: 0.35rem;
+  inline-size: min(26rem, 100%);
+}
+.sms-meter-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+}
+.meter {
+  block-size: 8px;
+  border-radius: 4px;
+  background: var(--line-soft);
+  overflow: hidden;
+}
+.meter span {
+  display: block;
+  block-size: 100%;
+  border-radius: 4px;
+  background: var(--data);
+}
+.meter-full span {
+  background: var(--critical);
+}
+.sms-full {
+  color: var(--critical);
+}
+.sms-test label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.sms-test input {
+  inline-size: 13rem;
+}
+@media (max-width: 600px) {
+  .sub {
+    grid-template-columns: 1fr;
+  }
+  .members th:nth-child(2),
+  .members td:nth-child(2) {
+    display: none;
+  }
+}

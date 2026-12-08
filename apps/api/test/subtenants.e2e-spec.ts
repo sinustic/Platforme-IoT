@@ -142,6 +142,11 @@ describe('Sous-espaces et SMS par locataire (e2e)', () => {
         'univ-abc-cours-iot',
       ]);
 
+      const me = await http.get('/api/v1/auth/me').set(admin).expect(200);
+      expect(me.body.tenants).toContainEqual(
+        expect.objectContaining({ id: coursId, parentId: uni, role: 'ADMIN' }),
+      );
+
       // Un étudiant membre du sous-espace seulement ne voit pas le parent.
       const student = await member(coursId, 'etu@exemple.test', 'OPERATOR');
       await http.get(`/api/v1/tenants/${uni}`).set(student).expect(404);

@@ -5,13 +5,55 @@ export interface Me {
   email: string
   name: string
   isSuperAdmin: boolean
-  tenants: { id: string; slug: string; name: string; role: TenantRole }[]
+  tenants: { id: string; slug: string; name: string; parentId: string | null; role: TenantRole }[]
 }
 
 export interface Tenant {
   id: string
   slug: string
   name: string
+  parentId: string | null
+  maxDevices: number | null
+  maxSubtenants: number | null
+  smsMode: 'PLATFORM' | 'OWN'
+  smsQuotaMonthly: number | null
+}
+
+export interface TenantDetail extends Tenant {
+  parent: { id: string; name: string } | null
+  _count: { devices: number; memberships: number; subtenants: number }
+}
+
+export interface Subtenant extends Tenant {
+  _count: { devices: number; memberships: number }
+}
+
+export interface Member {
+  userId: string
+  email: string
+  name: string
+  role: TenantRole
+}
+
+export type SmsConfig =
+  | { provider: 'twilio'; accountSid: string; authToken: string | null; from: string }
+  | {
+      provider: 'http'
+      url: string
+      headerName?: string
+      headerValue?: string | null
+      contentType: 'json' | 'form'
+      body: string
+      from?: string
+    }
+
+export interface SmsSettings {
+  tenantId: string
+  inherited: { id: string; name: string } | null
+  mode: 'PLATFORM' | 'OWN'
+  config: SmsConfig | null
+  quotaMonthly: number | null
+  usedThisMonth: number
 }
 
 export type MeasurementValue = number | string | boolean | null

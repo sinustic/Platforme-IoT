@@ -41,6 +41,7 @@ export class DevicesService {
       where: { id: tenantId },
     });
     if (!tenant) throw new NotFoundException('locataire introuvable');
+    await this.assertQuota(tenant);
 
     const externalId = normalizeExternalId(dto.source, dto.externalId);
     const existing = await this.prisma.device.findUnique({
@@ -60,6 +61,46 @@ export class DevicesService {
       where: { source: dto.source, externalId },
     });
     return device;
+  }
+
+  /**
+   * Quotas d'objets : celui de l'espace lui-même, puis celui du parent,
+   * qui couvre le parent et tous ses sous-espaces.
+   */
+  private async assertQuota(tenant: {
+    id: string;
+    parentId: string | null;
+    maxDevices: number | null;
+  }) {
+    if (tenant.maxDevices !== null) {
+      const n = await this.prisma.device.count({
+        where: { tenantId: tenant.id },
+      });
+      if (n >= tenant.maxDevices) {
+        throw new ConflictException(
+          `quota d'objets atteint (${tenant.maxDevices})`,
+        );
+      }
+    }
+    const ownerId = tenant.parentId ?? tenant.id;
+    const owner = tenant.parentId
+      ? await this.prisma.tenant.findUnique({
+          where: { id: ownerId },
+          select: { maxDevices: true },
+        })
+      : null;
+    if (owner?.maxDevices != null) {
+      const n = await this.prisma.device.count({
+        where: {
+          OR: [{ tenantId: ownerId }, { tenant: { parentId: ownerId } }],
+        },
+      });
+      if (n >= owner.maxDevices) {
+        throw new ConflictException(
+          `quota d'objets de l'espace parent atteint (${owner.maxDevices})`,
+        );
+      }
+    }
   }
 
   listForTenant(tenantId: string) {

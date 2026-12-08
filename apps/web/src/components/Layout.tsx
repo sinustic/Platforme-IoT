@@ -2,6 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router'
 import { useActiveAlerts, useNetwork } from '../lib/queries'
 import { canAct, useSession } from '../lib/session'
 import { Wordmark } from './Wordmark'
+import type { Tenant } from '../lib/types'
 
 export function Layout() {
   const { me, tenants, tenant, role, selectTenant, logout } = useSession()
@@ -16,9 +17,9 @@ export function Layout() {
           <label className="rail-tenant">
             <span className="visually-hidden">Espace</span>
             <select value={tenant?.id} onChange={(e) => selectTenant(e.target.value)}>
-              {tenants.map((t) => (
+              {ordered(tenants).map(({ tenant: t, child }) => (
                 <option key={t.id} value={t.id}>
-                  {t.name}
+                  {child ? `\u00a0\u00a0↳ ${t.name}` : t.name}
                 </option>
               ))}
             </select>
@@ -34,6 +35,7 @@ export function Layout() {
           </NavLink>
           <NavLink to="/carte">Carte</NavLink>
           {canAct(role, 'OPERATOR') && <NavLink to="/integrations">Intégrations</NavLink>}
+          {canAct(role, 'ADMIN') && <NavLink to="/espace">Espace</NavLink>}
           {me.isSuperAdmin && (
             <NavLink to="/reseau" className="rail-nav-platform">
               Réseau
@@ -63,6 +65,16 @@ export function Layout() {
       </main>
     </div>
   )
+}
+
+/** Chaque espace suivi de ses sous-espaces, pour le sélecteur. */
+function ordered(tenants: Tenant[]) {
+  const ids = new Set(tenants.map((t) => t.id))
+  const roots = tenants.filter((t) => !t.parentId || !ids.has(t.parentId))
+  return roots.flatMap((r) => [
+    { tenant: r, child: !!r.parentId },
+    ...tenants.filter((t) => t.parentId === r.id).map((t) => ({ tenant: t, child: true })),
+  ])
 }
 
 /** Nombre d'alertes à traiter, à côté du lien. */

@@ -59,7 +59,7 @@ describe('Supervision réseau (e2e)', () => {
     http = request(app.getHttpServer());
     prisma = app.get(PrismaService);
     network = app.get(NetworkService);
-    sms = vi.spyOn(app.get(SmsSender), 'send').mockResolvedValue();
+    sms = vi.spyOn(app.get(SmsSender), 'send').mockResolvedValue('platform');
     vi.spyOn(app.get(EmailSender), 'send').mockResolvedValue();
   });
 

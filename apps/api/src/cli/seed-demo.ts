@@ -158,15 +158,22 @@ const prisma = new PrismaService();
 await prisma.$connect();
 
 // Les mesures et trames (hypertables, sans clé étrangère) partent avec les objets.
+const DEMO_SLUGS = {
+  OR: [{ slug: 'demo' }, { slug: { startsWith: 'demo-univ' } }],
+};
 const previous = (
   await prisma.device.findMany({
-    where: { tenant: { slug: 'demo' } },
+    where: { tenant: DEMO_SLUGS },
     select: { id: true },
   })
 ).map((d) => d.id);
 await prisma.measurement.deleteMany({ where: { deviceId: { in: previous } } });
 await prisma.uplink.deleteMany({ where: { deviceId: { in: previous } } });
-await prisma.tenant.deleteMany({ where: { slug: 'demo' } });
+// Les sous-espaces d'abord : un parent ne peut pas partir avant eux.
+await prisma.tenant.deleteMany({
+  where: { slug: { startsWith: 'demo-univ-' } },
+});
+await prisma.tenant.deleteMany({ where: DEMO_SLUGS });
 const tenant = await prisma.tenant.create({
   data: { slug: 'demo', name: 'Espace de démonstration' },
 });
@@ -497,6 +504,116 @@ await prisma.webhookDelivery.createMany({
     },
   ],
 });
+
+// Université avec un sous-espace par cours ; le compte démo en est administrateur.
+const univ = await prisma.tenant.create({
+  data: {
+    slug: 'demo-univ',
+    name: 'Université (démo)',
+    maxDevices: 60,
+    maxSubtenants: 10,
+    smsQuotaMonthly: 200,
+  },
+});
+await prisma.membership.create({
+  data: { userId: user.id, tenantId: univ.id, role: 'ADMIN' },
+});
+const courses = [
+  { slug: 'iot-l3', name: 'Cours IoT, licence 3', maxDevices: 20, devices: 6 },
+  {
+    slug: 'reseaux-m1',
+    name: 'Réseaux LPWAN, master 1',
+    maxDevices: 15,
+    devices: 4,
+  },
+  {
+    slug: 'agro-capteurs',
+    name: 'Projet capteurs agricoles',
+    maxDevices: null,
+    devices: 2,
+  },
+];
+const studentHash = await hashPassword(PASSWORD);
+for (const [ci, c] of courses.entries()) {
+  const sub = await prisma.tenant.create({
+    data: {
+      slug: `demo-univ-${c.slug}`,
+      name: c.name,
+      parentId: univ.id,
+      maxDevices: c.maxDevices,
+    },
+  });
+  await prisma.device.createMany({
+    data: Array.from({ length: c.devices }, (_, i) => ({
+      tenantId: sub.id,
+      name: `Capteur TP ${i + 1}`,
+      source: 'direct',
+      externalId: `demo-univ-${ci}-${i + 1}`,
+    })),
+  });
+  for (let i = 1; i <= 3 + ci; i++) {
+    const email = `etudiant${ci + 1}${i}@univ.sinusiot.local`;
+    const student = await prisma.user.upsert({
+      where: { email },
+      create: {
+        email,
+        name: `Étudiant ${ci + 1}.${i}`,
+        passwordHash: studentHash,
+      },
+      update: {},
+    });
+    await prisma.membership.create({
+      data: { userId: student.id, tenantId: sub.id, role: 'OPERATOR' },
+    });
+  }
+  if (ci === 0) {
+    // Quelques SMS de la plateforme ce mois-ci, pour la jauge du forfait.
+    const rule = await prisma.alertRule.create({
+      data: {
+        tenantId: sub.id,
+        name: 'Température de la salle TP',
+        kind: 'THRESHOLD',
+        measurement: 'temperature',
+        operator: 'gt',
+        threshold: 35,
+        smsTo: ['+22901000000'],
+      },
+    });
+    const tp = await prisma.device.findFirstOrThrow({
+      where: { tenantId: sub.id },
+    });
+    const alert = await prisma.alert.create({
+      data: {
+        tenantId: sub.id,
+        ruleId: rule.id,
+        deviceId: tp.id,
+        severity: 'WARNING',
+        status: 'RESOLVED',
+        value: 36.2,
+        message:
+          '[SinusIoT] Attention : salle TP, temperature = 36,2 (seuil > 35).',
+        openedAt: new Date(now - 3 * hour),
+        resolvedAt: new Date(now - 2 * hour),
+      },
+    });
+    const monthStart = Date.UTC(
+      new Date(now).getUTCFullYear(),
+      new Date(now).getUTCMonth(),
+      1,
+    );
+    await prisma.notification.createMany({
+      data: Array.from({ length: 37 }, (_, i) => ({
+        alertId: alert.id,
+        channel: 'SMS' as const,
+        to: '+22901000000',
+        event: i % 2 ? 'resolved' : 'opened',
+        ok: true,
+        route: 'platform',
+        sentAt: new Date(Math.max(monthStart, now - (i + 1) * 3 * hour)),
+      })),
+    });
+  }
+}
 
 console.log(`\nConnexion : ${EMAIL} / ${PASSWORD}`);
 console.log(`Supervision réseau : ${NETWORK_EMAIL} / ${PASSWORD}`);

@@ -27,21 +27,24 @@ export class AuthService {
     return { accessToken, tokenType: 'Bearer', expiresIn: this.expiresIn() };
   }
 
+  /** Le compte et ses espaces, sous-espaces hérités du parent compris. */
   async me(principal: UserPrincipal) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: principal.userId },
-      include: { memberships: { include: { tenant: true } } },
+    });
+    const tenants = await this.prisma.tenant.findMany({
+      where: { id: { in: [...principal.roles.keys()] } },
+      select: { id: true, slug: true, name: true, parentId: true },
+      orderBy: { name: 'asc' },
     });
     return {
       id: user.id,
       email: user.email,
       name: user.name,
       isSuperAdmin: user.isSuperAdmin,
-      tenants: user.memberships.map((m) => ({
-        id: m.tenant.id,
-        slug: m.tenant.slug,
-        name: m.tenant.name,
-        role: m.role,
+      tenants: tenants.map((t) => ({
+        ...t,
+        role: principal.roles.get(t.id)!,
       })),
     };
   }

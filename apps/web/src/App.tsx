@@ -8,6 +8,7 @@ import { DevicesPage } from './pages/DevicesPage'
 import { GatewayPage } from './pages/GatewayPage'
 import { IntegrationsPage } from './pages/IntegrationsPage'
 import { NetworkPage } from './pages/NetworkPage'
+import { SpacePage } from './pages/SpacePage'
 import { LoginPage } from './pages/LoginPage'
 
 // La carte (Leaflet) n'est chargée qu'à la demande.
@@ -24,6 +25,7 @@ export default function App() {
             <Route path="objets/:id" element={<DeviceDetailPage />} />
             <Route path="alertes" element={<AlertsPage />} />
             <Route path="integrations" element={<IntegrationsPage />} />
+            <Route path="espace" element={<SpacePage />} />
             <Route path="reseau" element={<NetworkPage />} />
             <Route path="reseau/:id" element={<GatewayPage />} />
             <Route

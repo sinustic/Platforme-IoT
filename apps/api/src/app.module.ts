@@ -12,6 +12,7 @@ import { MeasurementsModule } from './measurements/measurements.module.js';
 import { MqttModule } from './mqtt/mqtt.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { TenantsModule } from './tenants/tenants.module.js';
+import { SmsModule } from './sms/sms.module.js';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { TenantsModule } from './tenants/tenants.module.js';
     NetworkModule,
     WebhooksModule,
     OpenDataModule,
+    SmsModule,
   ],
 })
 export class AppModule {}

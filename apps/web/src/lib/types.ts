@@ -325,3 +325,27 @@ export interface LorawanImportResult {
   imported: string[]
   skipped: Array<{ devEui: string; reason: string }>
 }
+
+/** Position approchée d'un objet LoRaWAN d'après les passerelles qui l'entendent. */
+export interface LocationEstimate {
+  period: '24h' | '7d'
+  estimate: {
+    latitude: number
+    longitude: number
+    radiusM: number
+    method: 'single-gateway' | 'weighted-centroid'
+    gateways: number
+  } | null
+  declared: { latitude: number; longitude: number } | null
+  distanceFromDeclaredM: number | null
+  gateways: Array<{
+    id: string
+    name: string | null
+    latitude: number | null
+    longitude: number | null
+    rssi: number | null
+    snr: number | null
+    frames: number
+    located: boolean
+  }>
+}

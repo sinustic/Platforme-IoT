@@ -1537,3 +1537,45 @@ section > .panel {
 .button-danger:hover {
   background: #a42c22;
 }
+
+/* Position estimée par le réseau (jalon 9d) */
+.estimate {
+  display: grid;
+  gap: 0.75rem;
+}
+.estimate p {
+  margin: 0;
+}
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-soft);
+}
+.map-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.key {
+  display: inline-block;
+  inline-size: 0.8rem;
+  block-size: 0.8rem;
+  border-radius: 50%;
+}
+.key-zone {
+  background: var(--data-band);
+  border: 1.5px solid var(--data);
+}
+.key-gateway {
+  background: var(--indigo);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.key-declared {
+  background: #fff;
+  border: 3px solid var(--ochre);
+}

@@ -449,6 +449,87 @@ describe('API SinusIoT (e2e)', () => {
         .expect(400);
     });
 
+    it('estime la position d’un objet d’après les passerelles qui l’entendent', async () => {
+      const t = await tenant('alpha');
+      const d = await device(t, 'lns', 'a84041000181c2e9');
+      const key = await apiKey(t);
+      await prisma.gateway.deleteMany();
+      await prisma.gateway.createMany({
+        data: [
+          {
+            id: '0016c001f1500011',
+            name: 'Nord',
+            latitude: 6.4,
+            longitude: 2.4,
+          },
+          {
+            id: '0016c001f1500012',
+            name: 'Sud',
+            latitude: 6.3,
+            longitude: 2.4,
+          },
+        ],
+      });
+      const viewer = await member(t, 'v@exemple.test', 'VIEWER');
+      const none = await http
+        .get(`/api/v1/devices/${d}/location/estimate`)
+        .set(viewer)
+        .expect(200);
+      expect(none.body).toMatchObject({ estimate: null, gateways: [] });
+
+      for (let i = 0; i < 3; i++)
+        await http
+          .post('/api/v1/ingest/lorawan')
+          .set({ 'X-API-Key': key['X-API-Key'] })
+          .send({
+            devEui: 'a84041000181c2e9',
+            fCnt: i,
+            object: { t: 20 + i },
+            rxInfo: [
+              { gatewayId: '0016C001F1500011', rssi: -90, snr: 8 },
+              { gatewayId: '0016c001f1500012', rssi: -118, snr: -9 },
+              { gatewayId: 'ffffffffffffffff', rssi: -100 },
+            ],
+          })
+          .expect(202);
+      await http
+        .patch(`/api/v1/devices/${d}`)
+        .set(root)
+        .send({ latitude: 6.39, longitude: 2.4 })
+        .expect(200);
+
+      const res = await http
+        .get(`/api/v1/devices/${d}/location/estimate?period=7d`)
+        .set(viewer)
+        .expect(200);
+      expect(res.body.estimate).toMatchObject({
+        method: 'weighted-centroid',
+        gateways: 2,
+      });
+      // Plus près de la passerelle Nord, la mieux reçue.
+      expect(res.body.estimate.latitude).toBeGreaterThan(6.35);
+      expect(res.body.declared).toEqual({ latitude: 6.39, longitude: 2.4 });
+      expect(res.body.distanceFromDeclaredM).toBeGreaterThanOrEqual(0);
+      expect(
+        res.body.gateways.map(
+          (g: { id: string; frames: number; located: boolean }) => [
+            g.id,
+            g.frames,
+            g.located,
+          ],
+        ),
+      ).toEqual([
+        ['0016c001f1500011', 3, true],
+        ['ffffffffffffffff', 3, false],
+        ['0016c001f1500012', 3, true],
+      ]);
+      await http
+        .get(`/api/v1/devices/${d}/location/estimate?period=1an`)
+        .set(viewer)
+        .expect(400);
+      await prisma.gateway.deleteMany();
+    });
+
     it("n'enregistre plus rien pour un objet désactivé", async () => {
       const t = await tenant('alpha');
       const d = await device(t, 'direct', 'pompe-1');

@@ -13,6 +13,9 @@ import { CommandTemplatesPage } from './pages/CommandTemplatesPage'
 import { SpacePage } from './pages/SpacePage'
 import { NetworkServersPage } from './pages/NetworkServersPage'
 import { LoginPage } from './pages/LoginPage'
+import { AccountPage } from './pages/AccountPage'
+import { MfaRequiredPage } from './pages/MfaRequiredPage'
+import { SecurityPage } from './pages/SecurityPage'
 import { QualityPage } from './pages/QualityPage'
 import { CoveragePage } from './pages/CoveragePage'
 
@@ -42,7 +45,10 @@ export default function App() {
 /** Console d'exploitation : exige une session. */
 function Console() {
   return (
-    <SessionProvider fallback={(onLogin) => <LoginPage onLogin={onLogin} />}>
+    <SessionProvider
+      fallback={(onLogin) => <LoginPage onLogin={onLogin} />}
+      mfaSetup={(me, done, logout) => <MfaRequiredPage me={me} onDone={done} onLogout={logout} />}
+    >
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Navigate to="/objets" replace />} />
@@ -53,6 +59,8 @@ function Console() {
           <Route path="integrations" element={<IntegrationsPage />} />
           <Route path="espace" element={<SpacePage />} />
           <Route path="espace/mises-a-jour" element={<FuotaPage />} />
+          <Route path="espace/securite" element={<SecurityPage />} />
+          <Route path="compte" element={<AccountPage />} />
           <Route path="espace/ordres" element={<CommandTemplatesPage />} />
           <Route path="reseau" element={<NetworkPage />} />
           <Route path="reseau/serveurs" element={<NetworkServersPage />} />

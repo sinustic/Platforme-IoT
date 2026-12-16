@@ -10,7 +10,8 @@ import {
 } from '@nestjs/common';
 import { ChirpstackTokenGuard } from '../auth/chirpstack-token.guard.js';
 import { CurrentPrincipal, Public } from '../auth/decorators.js';
-import type { Principal } from '../auth/principal.js';
+import { canIngest, type Principal } from '../auth/principal.js';
+import { NoAudit } from '../audit/audit.interceptor.js';
 import {
   DownlinkEvents,
   isChirpstackDownlinkEvent,
@@ -18,6 +19,7 @@ import {
 import { IngestService } from './ingest.service.js';
 
 @ApiTags('Ingestion')
+@NoAudit()
 @Controller('ingest')
 export class IngestController {
   constructor(
@@ -60,9 +62,9 @@ export class IngestController {
   @Post('direct')
   @HttpCode(202)
   async direct(@CurrentPrincipal() p: Principal, @Body() body: unknown) {
-    if (p.kind !== 'apiKey') {
+    if (!canIngest(p)) {
       throw new ForbiddenException(
-        'envoi direct : utiliser une clé API (X-API-Key)',
+        'envoi direct : utiliser une clé API (X-API-Key) ou un client OAuth2 avec le droit ingest',
       );
     }
     const { message, result } = await this.ingest.fromDirect(body, 'http', {
@@ -79,9 +81,9 @@ export class IngestController {
   @Post('lorawan')
   @HttpCode(202)
   async lorawan(@CurrentPrincipal() p: Principal, @Body() body: unknown) {
-    if (p.kind !== 'apiKey') {
+    if (!canIngest(p)) {
       throw new ForbiddenException(
-        'serveur réseau tiers : utiliser une clé API (X-API-Key)',
+        'serveur réseau tiers : utiliser une clé API (X-API-Key) ou un client OAuth2 avec le droit ingest',
       );
     }
     const { message, result } = await this.ingest.fromLns(body, {

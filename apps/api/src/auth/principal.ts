@@ -23,7 +23,31 @@ export interface ApiKeyPrincipal {
   tenantId: string;
 }
 
-export type Principal = UserPrincipal | ApiKeyPrincipal;
+/** Application tierce authentifiée en OAuth 2.0 (client credentials), liée à un locataire. */
+export interface ClientPrincipal {
+  kind: 'client';
+  /** Identifiant interne du client (table oauth_clients). */
+  id: string;
+  clientId: string;
+  tenantId: string;
+  /** read : lecture des données ; ingest : envoi direct de mesures. */
+  scopes: string[];
+}
+
+export type Principal = UserPrincipal | ApiKeyPrincipal | ClientPrincipal;
+
+/** Locataire d'une identité machine (clé API ou client OAuth2), sinon null. */
+export function machineTenant(principal: Principal): string | null {
+  return principal.kind === 'user' ? null : principal.tenantId;
+}
+
+/** Une identité machine peut-elle envoyer des mesures ? */
+export function canIngest(
+  principal: Principal,
+): principal is ApiKeyPrincipal | ClientPrincipal {
+  if (principal.kind === 'apiKey') return true;
+  return principal.kind === 'client' && principal.scopes.includes('ingest');
+}
 
 /** Rôle effectif d'un principal sur un locataire (null = aucun accès). */
 export function roleIn(
@@ -32,6 +56,10 @@ export function roleIn(
 ): TenantRole | null {
   if (principal.kind === 'apiKey')
     return principal.tenantId === tenantId ? 'VIEWER' : null;
+  if (principal.kind === 'client')
+    return principal.tenantId === tenantId && principal.scopes.includes('read')
+      ? 'VIEWER'
+      : null;
   if (principal.isSuperAdmin) return 'ADMIN';
   return principal.roles.get(tenantId) ?? null;
 }

@@ -34,6 +34,6 @@ import { ChirpstackTokenGuard } from './chirpstack-token.guard.js';
     ChirpstackTokenGuard,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
-  exports: [AccessService, AuthService],
+  exports: [AccessService, AuthService, JwtModule],
 })
 export class AuthModule {}

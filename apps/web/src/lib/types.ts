@@ -5,6 +5,10 @@ export interface Me {
   email: string
   name: string
   isSuperAdmin: boolean
+  /** Double authentification active sur le compte. */
+  mfaEnabled?: boolean
+  /** Double authentification exigée (administrateurs, selon la règle de la plateforme). */
+  mfaRequired?: boolean
   tenants: { id: string; slug: string; name: string; parentId: string | null; role: TenantRole }[]
 }
 

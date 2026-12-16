@@ -18,11 +18,16 @@ import { QualityModule } from './quality/quality.module.js';
 import { SharesModule } from './shares/shares.module.js';
 import { CoverageModule } from './coverage/coverage.module.js';
 import { CommandsModule } from './commands/commands.module.js';
+import { AuditModule } from './audit/audit.module.js';
+import { OAuthModule } from './oauth/oauth.module.js';
+import { RetentionModule } from './retention/retention.module.js';
+import { TenantExportModule } from './tenant-export/tenant-export.module.js';
 
 @Module({
   imports: [
     ScheduleModule.forRoot(),
     PrismaModule,
+    AuditModule,
     AuthModule,
     HealthModule,
     TenantsModule,
@@ -40,6 +45,9 @@ import { CommandsModule } from './commands/commands.module.js';
     SharesModule,
     CoverageModule,
     CommandsModule,
+    OAuthModule,
+    RetentionModule,
+    TenantExportModule,
   ],
 })
 export class AppModule {}

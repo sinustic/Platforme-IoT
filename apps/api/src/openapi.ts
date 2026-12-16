@@ -6,7 +6,10 @@ const DESCRIPTION = `API de la plateforme IoT SinusIoT : objets, mesures, alerte
 **Authentification.** Deux façons de s'identifier :
 
 - un **jeton** obtenu par \`POST /api/v1/auth/login\`, envoyé dans l'en-tête \`Authorization: Bearer <jeton>\` (comptes utilisateur) ;
-- une **clé API** de locataire, envoyée dans l'en-tête \`X-API-Key: siot_...\` (applications et scripts : lecture des données et envoi direct de mesures).
+- une **clé API** de locataire, envoyée dans l'en-tête \`X-API-Key: siot_...\` (scripts : lecture des données et envoi direct de mesures) ;
+- un **jeton OAuth 2.0** (client credentials) obtenu par \`POST /api/v1/oauth/token\` avec l'identifiant et le secret d'une application tierce, envoyé comme \`Authorization: Bearer <jeton>\` (droits \`read\` et \`ingest\`).
+
+Si la double authentification du compte est active, \`POST /auth/login\` renvoie \`mfaToken\`, à échanger avec le code sur \`POST /auth/login/2fa\`.
 
 **Droits.** Chaque route indique le rôle minimal sur le locataire : lecteur, opérateur ou administrateur. Sans accès au locataire, la réponse est 404 ; avec un rôle insuffisant, 403.
 
@@ -25,6 +28,21 @@ export function setupOpenApi(app: INestApplication): void {
       'jeton',
     )
     .addApiKey({ type: 'apiKey', in: 'header', name: 'X-API-Key' }, 'cle-api')
+    .addOAuth2(
+      {
+        type: 'oauth2',
+        flows: {
+          clientCredentials: {
+            tokenUrl: '/api/v1/oauth/token',
+            scopes: {
+              read: 'Lecture des objets, mesures et alertes de l’espace',
+              ingest: 'Envoi direct de mesures',
+            },
+          },
+        },
+      },
+      'oauth2',
+    )
     .addSecurityRequirements('jeton')
     .addSecurityRequirements('cle-api')
     .build();

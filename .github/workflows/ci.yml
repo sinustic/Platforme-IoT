@@ -60,6 +60,13 @@ jobs:
           INGEST_CHIRPSTACK_TOKEN=ci
           EOF
           docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.prod.yml config --quiet
+      - name: Pile de supervision
+        run: |
+          echo GRAFANA_ADMIN_PASSWORD=ci >> deploy/.env
+          docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.prod.yml -f deploy/docker-compose.monitoring.yml config --quiet
+          docker run --rm -v "$PWD/deploy/monitoring:/etc/prometheus:ro" --entrypoint promtool prom/prometheus:v3.8.1 check config /etc/prometheus/prometheus.yml
+          docker run --rm -v "$PWD/deploy/monitoring:/m:ro" --entrypoint promtool prom/prometheus:v3.8.1 check rules /m/alerts.yml
+          python3 -m json.tool deploy/monitoring/grafana/dashboards/sinusiot.json > /dev/null
       - run: bash -n deploy/sinusiot && sh -n deploy/mosquitto/entrypoint-prod.sh
       - run: docker run --rm -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" -e SINUSIOT_DOMAIN=iot.exemple.test -e CHIRPSTACK_DOMAIN=reseau.exemple.test -e ACME_EMAIL=ci@exemple.test caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
 

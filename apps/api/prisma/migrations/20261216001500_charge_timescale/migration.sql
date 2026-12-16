@@ -5,8 +5,9 @@
 --    regroupées par objet et grandeur, triées par date, ce qui divise la place
 --    occupée par 10 à 20. Les insertions tardives et l'élimination des doublons
 --    restent possibles sur les morceaux compressés.
--- 2. Agrégats continus horaires et journaliers : les courbes sur des semaines ou
---    des années lisent quelques milliers de lignes au lieu de millions.
+-- 2. Agrégats continus horaires et journaliers (compressés eux aussi) : les
+--    courbes sur des semaines ou des années lisent quelques milliers de lignes
+--    au lieu de millions.
 -- 3. La rétention (durée de conservation) est appliquée au démarrage de l'API
 --    selon la configuration (STORAGE_RETENTION_*), pas ici, pour rester réglable.
 
@@ -69,6 +70,14 @@ SELECT add_continuous_aggregate_policy('measurements_daily',
   end_offset => INTERVAL '1 day',
   schedule_interval => INTERVAL '1 hour',
   if_not_exists => true);
+
+-- L'agrégat horaire compte environ un quart des lignes brutes (4 messages par
+-- heure) : il est compressé lui aussi, au-delà de la fenêtre de recalcul
+-- nocturne des mesures tardives (30 jours, voir StorageService).
+ALTER MATERIALIZED VIEW measurements_hourly SET (timescaledb.compress = true);
+SELECT add_compression_policy('measurements_hourly', INTERVAL '45 days', if_not_exists => true);
+ALTER MATERIALIZED VIEW measurements_daily SET (timescaledb.compress = true);
+SELECT add_compression_policy('measurements_daily', INTERVAL '90 days', if_not_exists => true);
 
 CREATE INDEX IF NOT EXISTS measurements_hourly_device_name_bucket_idx
   ON measurements_hourly (device_id, name, bucket DESC);

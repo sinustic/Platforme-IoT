@@ -52,7 +52,7 @@ const devices: DemoDevice[] = [
     snr: 7.5,
     gen: (t) => ({
       water_level: 6.2 + 1.4 * Math.sin(day(t)) + noise(0.2),
-      'battery.voltage': 3.61,
+      'battery.voltage': 3.61 + (0.0004 * (now - t)) / 86400_000,
     }),
   },
   {
@@ -67,7 +67,7 @@ const devices: DemoDevice[] = [
       temperature: 3.8 + 0.9 * Math.sin(day(t) * 3) + noise(0.4),
       humidity: 82 + noise(6),
       door_open: Math.random() < 0.05,
-      'battery.voltage': 3.42,
+      'battery.voltage': 3.42 + (0.0003 * (now - t)) / 86400_000,
     }),
   },
   {
@@ -82,7 +82,7 @@ const devices: DemoDevice[] = [
       temperature: 28 + 3.5 * Math.sin(day(t) - 2) + noise(0.8),
       humidity: 76 - 12 * Math.sin(day(t) - 2) + noise(4),
       rain_mm: Math.random() < 0.04 ? Math.round(Math.random() * 120) / 10 : 0,
-      'battery.voltage': 3.55,
+      'battery.voltage': 3.55 + (0.0004 * (now - t)) / 86400_000,
     }),
   },
   {
@@ -117,7 +117,7 @@ const devices: DemoDevice[] = [
     snr: -12.5,
     gen: (t) => ({
       water_level: 2.4 + 0.02 * ((now - t) / -86400_000 + DAYS) + noise(0.05),
-      'battery.voltage': 3.12,
+      'battery.voltage': 3.12 + (0.0006 * (now - t)) / 86400_000,
       'battery.low': true,
     }),
   },
@@ -132,7 +132,7 @@ const devices: DemoDevice[] = [
     gen: (t) => ({
       temperature: 31 + 4 * Math.sin(day(t) - 2) + noise(0.5),
       humidity: 48 + noise(5),
-      'battery.voltage': 3.58,
+      'battery.voltage': 3.58 + (0.00035 * (now - t)) / 86400_000,
     }),
   },
   {
@@ -243,8 +243,7 @@ async function createUplinks(d: DemoDevice, deviceId: string, last: Date) {
   for (let i = 0; i <= steps; i++) {
     const t = last.getTime() - (steps - i) * STEP_MIN * minute;
     if (d.source !== 'chirpstack') {
-      if (i === steps)
-        data.push({ t, transport: { protocol: 'mqtt' }, protocol: 'mqtt' });
+      data.push({ t, transport: { protocol: 'mqtt' }, protocol: 'mqtt' });
       continue;
     }
     const heard = (coverage[d.externalId] ?? [])
@@ -255,6 +254,9 @@ async function createUplinks(d: DemoDevice, deviceId: string, last: Date) {
         snr: Math.round((c.snr + noise(3)) * 10) / 10,
       }));
     if (!heard.length) continue;
+    // Environ 3 % de trames perdues en radio (le compteur fCnt avance quand même).
+    if ((i * 7 + Number.parseInt(d.externalId.slice(-2), 16)) % 37 === 0)
+      continue;
     const best = Math.max(...heard.map((h) => h.snr));
     data.push({
       t,
@@ -290,6 +292,7 @@ await prisma.gateway.createMany({
       latitude: 6.3654,
       longitude: 2.4183,
       state: 'ONLINE',
+      createdAt: new Date(now - 60 * 86400_000),
       lastSeenAt: new Date(now - 20_000),
       stateSince: new Date(now - 3 * 86400_000),
     },
@@ -299,6 +302,7 @@ await prisma.gateway.createMany({
       latitude: 6.5023,
       longitude: 2.6036,
       state: 'ONLINE',
+      createdAt: new Date(now - 60 * 86400_000),
       lastSeenAt: new Date(now - 12_000),
       stateSince: new Date(now - 9 * 86400_000),
     },
@@ -308,6 +312,7 @@ await prisma.gateway.createMany({
       latitude: 7.1782,
       longitude: 2.0667,
       state: 'OFFLINE',
+      createdAt: new Date(now - 60 * 86400_000),
       lastSeenAt: new Date(BOHICON_DOWN_SINCE),
       stateSince: new Date(BOHICON_DOWN_SINCE + 3 * minute),
     },
@@ -317,6 +322,7 @@ await prisma.gateway.createMany({
       latitude: 9.3401,
       longitude: 2.6202,
       state: 'ONLINE',
+      createdAt: new Date(now - 60 * 86400_000),
       lastSeenAt: new Date(now - 25_000),
       stateSince: new Date(now - 26 * 3600_000),
     },
@@ -326,6 +332,7 @@ await prisma.gateway.createMany({
       latitude: 10.3042,
       longitude: 1.3796,
       state: 'NEVER_SEEN',
+      createdAt: new Date(now - 60 * 86400_000),
       stateSince: new Date(now - 2 * 86400_000),
     },
   ],
@@ -464,6 +471,35 @@ await prisma.alert.createMany({
   ],
 });
 void silence;
+
+// SMS envoyés à l'ouverture des alertes de seuil : délais mesurés par l'écran Qualité.
+const thresholdAlerts = await prisma.alert.findMany({
+  where: { tenantId: tenant.id, rule: { measurement: { not: null } } },
+  include: { rule: true },
+});
+for (const [i, a] of thresholdAlerts.entries()) {
+  // La mesure déclenchante, puis le SMS moins de deux minutes plus tard.
+  const measuredAt = new Date(a.openedAt.getTime() - (20 + 9 * i) * 1000);
+  await prisma.measurement.create({
+    data: {
+      time: measuredAt,
+      deviceId: a.deviceId,
+      name: a.rule.measurement!,
+      valueNum: a.value,
+    },
+  });
+  await prisma.notification.createMany({
+    data: a.rule.smsTo.map((to) => ({
+      alertId: a.id,
+      channel: 'SMS' as const,
+      to,
+      event: 'opened',
+      ok: true,
+      route: 'platform',
+      sentAt: new Date(a.openedAt.getTime() + (24 + 17 * i) * 1000),
+    })),
+  });
+}
 
 // Données ouvertes et intégrations.
 await prisma.device.update({

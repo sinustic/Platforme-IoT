@@ -1716,3 +1716,55 @@ section > .panel {
   align-items: center;
   gap: 0.25rem 0.5rem;
 }
+
+/* Qualité de service (jalon 10). Verdict = couleur + icône + libellé. */
+.quality-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.75rem;
+}
+.quality-card {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+}
+.quality-card.is-ok {
+  box-shadow: inset 3px 0 0 var(--good);
+}
+.quality-card.is-ko {
+  box-shadow: inset 3px 0 0 var(--critical);
+}
+.quality-label {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+.quality-value {
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.quality-target {
+  font-size: 0.85rem;
+}
+.verdict {
+  display: inline-flex;
+  gap: 0.3em;
+  font-weight: 600;
+}
+.verdict-ok,
+td.is-ok {
+  color: var(--good);
+}
+.verdict-ko,
+td.is-ko {
+  color: var(--critical);
+}
+.verdict-na {
+  color: var(--ink-soft);
+}
+.quality-table td {
+  white-space: nowrap;
+}

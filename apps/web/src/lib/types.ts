@@ -400,3 +400,93 @@ export interface FuotaDetail extends FuotaCampaign {
     error: string | null
   }>
 }
+
+/** Indicateurs de qualité de service d'un espace (GET /tenants/:id/quality). */
+export type Verdict = 'ok' | 'ko' | 'na'
+
+export interface QualityTargets {
+  deliveryRate: number
+  alertDelaySeconds: number
+  gatewayAvailability: number
+  lowSfShare: number
+  autonomyDays: number
+  continuousDays: number
+}
+
+export interface DeviceQuality {
+  deviceId: string
+  name: string
+  source: string
+  frames: number
+  received: number | null
+  expected: number | null
+  deliveryRate: number | null
+  firstAt: string | null
+  lastAt: string | null
+  longestGapMinutes: number | null
+  continuousDays: number | null
+  lowSfShare: number | null
+  rssi: number | null
+  snr: number | null
+  battery: {
+    name: string
+    unit: '%' | 'V'
+    last: number
+    slopePerDay: number
+    spanDays: number
+    /** null : moins d'un jour de mesures, ou batterie stable. */
+    autonomyDays: number | null
+    /** La batterie ne baisse pas sur la période (solaire, secteur). */
+    stable: boolean
+  } | null
+  verdicts: { delivery: Verdict; lowSf: Verdict; autonomy: Verdict; continuous: Verdict }
+}
+
+export interface QualityReport {
+  tenant: { id: string; name: string }
+  from: string
+  to: string
+  gapMinutes: number
+  targets: QualityTargets
+  summary: {
+    devices: number
+    activeDevices: number
+    deliveryRate: number | null
+    devicesMeetingDelivery: number
+    devicesWithFrameCounter: number
+    lowSfShare: number | null
+    continuousDaysMin: number | null
+    autonomyDaysMin: number | null
+    alerts: {
+      count: number
+      medianSeconds: number | null
+      p95Seconds: number | null
+      maxSeconds: number | null
+      withinTarget: number
+    }
+    gatewaysMinAvailability: number | null
+    verdicts: Record<
+      'delivery' | 'lowSf' | 'alertDelay' | 'availability' | 'continuous' | 'autonomy',
+      Verdict
+    >
+  }
+  devices: DeviceQuality[]
+  alertDelays: Array<{
+    alertId: string
+    deviceId: string
+    deviceName: string
+    rule: string
+    measuredAt: string
+    smsAt: string
+    delaySeconds: number
+  }>
+  gateways: Array<{
+    id: string
+    name: string
+    state: string
+    availability: number | null
+    outages: number
+    downMinutes: number
+    verdict: Verdict
+  }>
+}

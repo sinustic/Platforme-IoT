@@ -34,6 +34,7 @@ export function Layout() {
             {tenant && <AlertCount tenantId={tenant.id} />}
           </NavLink>
           <NavLink to="/carte">Carte</NavLink>
+          <NavLink to="/qualite">Qualité</NavLink>
           {canAct(role, 'OPERATOR') && <NavLink to="/integrations">Intégrations</NavLink>}
           {canAct(role, 'ADMIN') && <NavLink to="/espace">Espace</NavLink>}
           {me.isSuperAdmin && (

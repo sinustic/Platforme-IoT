@@ -29,10 +29,24 @@ export function useSession(): Session {
   return session
 }
 
-export async function login(email: string, password: string) {
-  const res = await api<{ accessToken: string }>('/auth/login', {
+/**
+ * Connexion. Si la double authentification est active, renvoie le jeton
+ * intermédiaire à échanger avec le code (`loginSecondFactor`).
+ */
+export async function login(email: string, password: string): Promise<{ mfaToken?: string }> {
+  const res = await api<{ accessToken?: string; mfaRequired?: boolean; mfaToken?: string }>(
+    '/auth/login',
+    { method: 'POST', body: JSON.stringify({ email, password }) },
+  )
+  if (res.mfaRequired && res.mfaToken) return { mfaToken: res.mfaToken }
+  setToken(res.accessToken!)
+  return {}
+}
+
+export async function loginSecondFactor(mfaToken: string, code: string) {
+  const res = await api<{ accessToken: string }>('/auth/login/2fa', {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ mfaToken, code }),
   })
   setToken(res.accessToken)
 }
@@ -41,9 +55,12 @@ export async function login(email: string, password: string) {
 export function SessionProvider({
   children,
   fallback,
+  mfaSetup,
 }: {
   children: ReactNode
   fallback: (onLogin: () => void) => ReactNode
+  /** Écran d'activation imposé aux administrateurs sans double authentification. */
+  mfaSetup?: (me: Me, done: () => void, logout: () => void) => ReactNode
 }) {
   const client = useQueryClient()
   const [token, setTokenState] = useState(getToken)
@@ -62,10 +79,11 @@ export function SessionProvider({
     queryFn: () => api<Me>('/auth/me'),
     enabled: !!token,
   })
+  const mfaBlocked = !!me.data?.mfaRequired && !me.data.mfaEnabled
   const tenants = useQuery({
     queryKey: ['tenants', token],
     queryFn: () => api<Tenant[]>('/tenants'),
-    enabled: !!token,
+    enabled: !!token && !!me.data && !mfaBlocked,
   })
 
   const value = useMemo<Session | null>(() => {
@@ -88,6 +106,7 @@ export function SessionProvider({
   }, [me.data, tenants.data, tenantId, logout])
 
   if (!token) return fallback(() => setTokenState(getToken()))
+  if (me.data && mfaBlocked && mfaSetup) return mfaSetup(me.data, () => void me.refetch(), logout)
   if (me.isError || tenants.isError) {
     return (
       <div className="boot">

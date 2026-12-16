@@ -12,6 +12,9 @@ import { FuotaPage } from './pages/FuotaPage'
 import { SpacePage } from './pages/SpacePage'
 import { NetworkServersPage } from './pages/NetworkServersPage'
 import { LoginPage } from './pages/LoginPage'
+import { AccountPage } from './pages/AccountPage'
+import { MfaRequiredPage } from './pages/MfaRequiredPage'
+import { SecurityPage } from './pages/SecurityPage'
 
 // La carte (Leaflet) n'est chargée qu'à la demande.
 const MapPage = lazy(() => import('./pages/MapPage'))
@@ -19,7 +22,10 @@ const MapPage = lazy(() => import('./pages/MapPage'))
 export default function App() {
   return (
     <BrowserRouter>
-      <SessionProvider fallback={(onLogin) => <LoginPage onLogin={onLogin} />}>
+      <SessionProvider
+        fallback={(onLogin) => <LoginPage onLogin={onLogin} />}
+        mfaSetup={(me, done, logout) => <MfaRequiredPage me={me} onDone={done} onLogout={logout} />}
+      >
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Navigate to="/objets" replace />} />
@@ -29,6 +35,8 @@ export default function App() {
             <Route path="integrations" element={<IntegrationsPage />} />
             <Route path="espace" element={<SpacePage />} />
             <Route path="espace/mises-a-jour" element={<FuotaPage />} />
+            <Route path="espace/securite" element={<SecurityPage />} />
+            <Route path="compte" element={<AccountPage />} />
             <Route path="reseau" element={<NetworkPage />} />
             <Route path="reseau/serveurs" element={<NetworkServersPage />} />
             <Route path="reseau/:id" element={<GatewayPage />} />

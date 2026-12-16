@@ -35,7 +35,12 @@ export function Layout() {
           </NavLink>
           <NavLink to="/carte">Carte</NavLink>
           {canAct(role, 'OPERATOR') && <NavLink to="/integrations">Intégrations</NavLink>}
-          {canAct(role, 'ADMIN') && <NavLink to="/espace">Espace</NavLink>}
+          {canAct(role, 'ADMIN') && (
+            <NavLink to="/espace" end>
+              Espace
+            </NavLink>
+          )}
+          {canAct(role, 'ADMIN') && <NavLink to="/espace/securite">Sécurité</NavLink>}
           {me.isSuperAdmin && (
             <NavLink to="/reseau" className="rail-nav-platform">
               Réseau
@@ -44,7 +49,9 @@ export function Layout() {
           )}
         </nav>
         <div className="rail-user">
-          <span>{me.name}</span>
+          <NavLink to="/compte" className="rail-account">
+            {me.name}
+          </NavLink>
           <button type="button" className="link" onClick={logout}>
             Se déconnecter
           </button>

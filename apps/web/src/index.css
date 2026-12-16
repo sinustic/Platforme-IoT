@@ -1716,3 +1716,20 @@ section > .panel {
   align-items: center;
   gap: 0.25rem 0.5rem;
 }
+
+/* Règles d'alerte enrichies (jalon 10b) : relance, essai daté, actions. */
+.rule-note {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+.rule-note.form-error {
+  color: var(--critical);
+}
+.rule-actions {
+  white-space: nowrap;
+}
+.rule-actions .link + .link {
+  margin-left: 0.75rem;
+}

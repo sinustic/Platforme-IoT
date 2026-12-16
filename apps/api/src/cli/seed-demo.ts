@@ -133,6 +133,7 @@ const devices: DemoDevice[] = [
       temperature: 31 + 4 * Math.sin(day(t) - 2) + noise(0.5),
       humidity: 48 + noise(5),
       'battery.voltage': 3.58,
+      smoke: false,
     }),
   },
   {
@@ -415,9 +416,14 @@ const cold = await prisma.alertRule.create({
     kind: 'THRESHOLD',
     severity: 'CRITICAL',
     measurement: 'temperature',
-    operator: 'gt',
-    threshold: 6,
+    operator: 'outside',
+    threshold: 2,
+    thresholdHigh: 6,
+    durationMinutes: 30,
+    hysteresis: 0.3,
     smsTo: ['+2290100000000'],
+    lastTestAt: new Date(now - 26 * 3600_000),
+    lastTestOk: true,
   },
 });
 const flood = await prisma.alertRule.create({
@@ -430,9 +436,42 @@ const flood = await prisma.alertRule.create({
     measurement: 'water_level',
     operator: 'gte',
     threshold: 2.9,
+    hysteresis: 0.1,
     smsTo: ['+2290100000000'],
     emailTo: ['astreinte@exemple.bj'],
+    repeatMinutes: 15,
+    maxRepeats: 3,
+    escalateSmsTo: ['+2290100000001'],
   },
+});
+await prisma.alertRule.createMany({
+  data: [
+    {
+      tenantId: tenant.id,
+      deviceId: created.get('a840410001810006'),
+      name: 'Montée rapide des eaux',
+      kind: 'RATE',
+      severity: 'WARNING',
+      measurement: 'water_level',
+      operator: 'gt',
+      threshold: 0.2,
+      windowMinutes: 60,
+      smsTo: ['+2290100000000'],
+    },
+    {
+      tenantId: tenant.id,
+      deviceId: created.get('a840410001810007'),
+      name: 'Départ de feu',
+      kind: 'STATE',
+      severity: 'CRITICAL',
+      measurement: 'smoke',
+      stateValue: 'true',
+      smsTo: ['+2290100000000'],
+      repeatMinutes: 10,
+      maxRepeats: 5,
+      escalateSmsTo: ['+2290100000002'],
+    },
+  ],
 });
 const hour = 3600_000;
 await prisma.alert.createMany({
@@ -446,6 +485,8 @@ await prisma.alert.createMany({
       message:
         '[SinusIoT] Critique : Niveau rivière Ouémé, water_level = 2,93 (seuil ≥ 2,9, Crue).',
       openedAt: new Date(now - 2 * hour),
+      reminderCount: 3,
+      lastNotifiedAt: new Date(now - 1.25 * hour),
     },
     {
       tenantId: tenant.id,
@@ -455,7 +496,7 @@ await prisma.alert.createMany({
       status: 'RESOLVED',
       value: 6.4,
       message:
-        '[SinusIoT] Critique : Chambre froide marché Dantokpa, temperature = 6,4 (seuil > 6, Chaîne du froid).',
+        '[SinusIoT] Critique : Chambre froide marché Dantokpa, temperature = 6,4 depuis 32 min (plage 2 à 6, Chaîne du froid).',
       openedAt: new Date(now - 30 * hour),
       acknowledgedAt: new Date(now - 29.8 * hour),
       acknowledgedById: user.id,

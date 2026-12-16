@@ -112,7 +112,7 @@ export class MessageStoreService {
     if (result.stored && !result.duplicate) {
       // Une erreur d'alerte ne doit jamais faire perdre la mesure déjà stockée.
       await this.alerts
-        .evaluateMessage(device, measurements)
+        .evaluateMessage(device, measurements, new Date(message.observedAt))
         .catch((e) => this.logger.error(`alertes : ${String(e)}`));
       await this.webhooks
         .onMeasurement(device, { ...message, measurements })

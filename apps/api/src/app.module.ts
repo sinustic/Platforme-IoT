@@ -14,11 +14,16 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { TenantsModule } from './tenants/tenants.module.js';
 import { SmsModule } from './sms/sms.module.js';
 import { NetworkServersModule } from './network-servers/network-servers.module.js';
+import { AuditModule } from './audit/audit.module.js';
+import { OAuthModule } from './oauth/oauth.module.js';
+import { RetentionModule } from './retention/retention.module.js';
+import { TenantExportModule } from './tenant-export/tenant-export.module.js';
 
 @Module({
   imports: [
     ScheduleModule.forRoot(),
     PrismaModule,
+    AuditModule,
     AuthModule,
     HealthModule,
     TenantsModule,
@@ -32,6 +37,9 @@ import { NetworkServersModule } from './network-servers/network-servers.module.j
     OpenDataModule,
     SmsModule,
     NetworkServersModule,
+    OAuthModule,
+    RetentionModule,
+    TenantExportModule,
   ],
 })
 export class AppModule {}

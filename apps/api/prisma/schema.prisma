@@ -44,6 +44,8 @@ model Tenant {
   webhooks        Webhook[]
   networkLink     NetworkLink?
   fuotaCampaigns  FuotaCampaign[]
+  oauthClients    OAuthClient[]
+  retention       RetentionSetting[]
 
   @@index([parentId])
   @@map("tenants")
@@ -173,6 +175,12 @@ model User {
   /// Opérateur de la plateforme : voit et gère tous les locataires.
   isSuperAdmin Boolean  @default(false) @map("is_super_admin")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Double authentification (TOTP) : secret chiffré, date d'activation, dernier pas utilisé (anti-rejeu).
+  totpSecret    String?   @map("totp_secret")
+  totpEnabledAt DateTime? @map("totp_enabled_at") @db.Timestamptz(3)
+  totpLastStep  Int?      @map("totp_last_step")
+  /// Empreintes SHA-256 des codes de secours encore utilisables.
+  recoveryCodes String[]  @default([]) @map("recovery_codes")
 
   memberships        Membership[]
   acknowledgedAlerts Alert[]
@@ -500,4 +508,62 @@ model FuotaCampaign {
 
   @@index([tenantId, createdAt(sort: Desc)])
   @@map("fuota_campaigns")
+}
+
+/// Application tierce d'un locataire, identifiée en OAuth 2.0 (client credentials).
+/// Seule l'empreinte du secret est stockée.
+model OAuthClient {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  name       String
+  clientId   String    @unique @map("client_id")
+  secretHash String    @map("secret_hash")
+  /// read (lecture des données), ingest (envoi direct de mesures).
+  scopes     String[]
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("oauth_clients")
+}
+
+/// Journal d'audit : qui a fait quoi, quand, sur quel espace. Conservé 12 mois.
+/// Sans clé étrangère : la trace survit à la suppression de l'espace ou du compte.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  at         DateTime @default(now()) @db.Timestamptz(3)
+  /// user, apiKey, client (OAuth2), system, anonymous
+  actorType  String   @map("actor_type")
+  actorId    String?  @map("actor_id")
+  /// E-mail du compte, nom de la clé ou du client au moment de l'action.
+  actorLabel String?  @map("actor_label")
+  tenantId   String?  @map("tenant_id") @db.Uuid
+  /// Ex. `auth.login`, `POST /tenants/:tenantId/webhooks`.
+  action     String
+  targetId   String?  @map("target_id")
+  /// Code HTTP de la réponse (ou 0 pour un événement hors requête).
+  status     Int
+  ip         String?
+  details    Json?
+
+  @@index([tenantId, at(sort: Desc)])
+  @@index([at])
+  @@map("audit_logs")
+}
+
+/// Durée de conservation choisie par un locataire pour une catégorie de données
+/// (sinon la durée par défaut de la plateforme).
+model RetentionSetting {
+  tenantId String @map("tenant_id") @db.Uuid
+  /// measurements, uplinks, alerts
+  category String
+  days     Int
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, category])
+  @@map("retention_settings")
 }

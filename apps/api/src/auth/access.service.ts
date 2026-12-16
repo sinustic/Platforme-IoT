@@ -52,6 +52,8 @@ export class AccessService {
   /** Locataires visibles : `all` pour un super-admin. */
   visibleTenantIds(principal: Principal): string[] | 'all' {
     if (principal.kind === 'apiKey') return [principal.tenantId];
+    if (principal.kind === 'client')
+      return principal.scopes.includes('read') ? [principal.tenantId] : [];
     if (principal.isSuperAdmin) return 'all';
     return [...principal.roles.keys()];
   }

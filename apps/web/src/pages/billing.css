@@ -1,0 +1,100 @@
+/* Offres et usage */
+.num,
+.members .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.month-picker {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.usage-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+.usage-figure {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.9rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.usage-figure strong {
+  font-size: 1.45rem;
+  font-variant-numeric: tabular-nums;
+}
+.usage-total {
+  border-color: var(--data);
+}
+.usage-closed {
+  color: var(--good);
+}
+.usage-lines {
+  max-inline-size: 36rem;
+}
+.usage-lines-total th,
+.usage-lines-total td {
+  font-weight: 600;
+  border-block-start: 1px solid var(--line);
+}
+.usage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 0.75rem;
+}
+.usage-head h2 {
+  margin: 0;
+}
+.usage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem;
+}
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+.plan-card {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+}
+.plan-card h3,
+.plan-card p {
+  margin: 0;
+}
+.plan-price strong {
+  font-size: 1.3rem;
+}
+.plan-terms {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+}
+.plan-card .link {
+  justify-self: start;
+}
+.plan-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.88rem;
+}
+.usage-table select {
+  min-inline-size: 8rem;
+}
+@media (max-width: 600px) {
+  .members.usage-keep th:nth-child(2),
+  .members.usage-keep td:nth-child(2) {
+    display: table-cell;
+  }
+}

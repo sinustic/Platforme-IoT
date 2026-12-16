@@ -62,6 +62,12 @@ export function SpacePage() {
             )}
             .
           </p>
+          {!t.parent && (
+            <p className="small">
+              <Link to="/espace/usage">Offre et usage</Link>
+              <span className="muted"> : objets facturés et montant du mois.</span>
+            </p>
+          )}
         </div>
       </header>
       <Members tenant={t} />

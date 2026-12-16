@@ -24,6 +24,7 @@ import { RetentionModule } from './retention/retention.module.js';
 import { TenantExportModule } from './tenant-export/tenant-export.module.js';
 import { MetricsModule } from './metrics/metrics.module.js';
 import { StorageModule } from './storage/storage.module.js';
+import { BillingModule } from './billing/billing.module.js';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { StorageModule } from './storage/storage.module.js';
     TenantExportModule,
     StorageModule,
     MetricsModule,
+    BillingModule,
   ],
 })
 export class AppModule {}

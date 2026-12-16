@@ -16,8 +16,10 @@ WORK=""
 trap '[ -n "$WORK" ] && rm -rf "$WORK"' EXIT
 
 compose() {
-  docker compose -f "$DEPLOY/docker-compose.yml" -f "$DEPLOY/docker-compose.prod.yml" \
-    --env-file "$ENV_FILE" "$@"
+  local files=(-f "$DEPLOY/docker-compose.yml" -f "$DEPLOY/docker-compose.prod.yml")
+  # Supervision (Prometheus, Grafana) si SINUSIOT_MONITORING=1 dans deploy/.env.
+  [ "$(env_get SINUSIOT_MONITORING)" = 1 ] && files+=(-f "$DEPLOY/docker-compose.monitoring.yml")
+  docker compose "${files[@]}" --env-file "$ENV_FILE" "$@"
 }
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }

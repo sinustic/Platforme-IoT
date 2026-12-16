@@ -4,6 +4,13 @@ import { AlertsService } from '../alerts/alerts.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { WebhooksService } from '../webhooks/webhooks.service.js';
 import {
+  ingestDelay,
+  ingestDuration,
+  ingestMeasurements,
+  ingestMessages,
+  secondsSince,
+} from '../metrics/metrics.js';
+import {
   toStoredValue,
   uniqueByName,
 } from '../measurements/measurement-values.js';
@@ -38,6 +45,36 @@ export class MessageStoreService {
   async store(
     message: NormalizedMessage,
     options: StoreOptions = {},
+  ): Promise<StoreResult> {
+    const start = process.hrtime.bigint();
+    const protocol = message.transport.protocol;
+    try {
+      const result = await this.storeOnce(message, options);
+      ingestMessages.inc({
+        protocol,
+        outcome: !result.stored
+          ? result.reason
+          : result.duplicate
+            ? 'duplicate'
+            : 'stored',
+      });
+      if (result.stored && !result.duplicate) {
+        ingestMeasurements.inc(result.measurements);
+        const delay = (Date.now() - Date.parse(message.observedAt)) / 1000;
+        if (Number.isFinite(delay) && delay >= 0) ingestDelay.observe(delay);
+      }
+      return result;
+    } catch (e) {
+      ingestMessages.inc({ protocol, outcome: 'error' });
+      throw e;
+    } finally {
+      ingestDuration.observe(secondsSince(start));
+    }
+  }
+
+  private async storeOnce(
+    message: NormalizedMessage,
+    options: StoreOptions,
   ): Promise<StoreResult> {
     const { source, externalId } = message.device;
     const device = await this.prisma.device.findUnique({

@@ -19,6 +19,10 @@
 	import securite
 	encode zstd gzip
 
+	# Indicateurs Prometheus : lus en interne (http://api:3000), jamais publiés.
+	handle /api/v1/metrics* {
+		respond 404
+	}
 	handle /api/* {
 		reverse_proxy api:3000
 	}

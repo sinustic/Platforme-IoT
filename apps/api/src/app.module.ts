@@ -22,6 +22,8 @@ import { AuditModule } from './audit/audit.module.js';
 import { OAuthModule } from './oauth/oauth.module.js';
 import { RetentionModule } from './retention/retention.module.js';
 import { TenantExportModule } from './tenant-export/tenant-export.module.js';
+import { MetricsModule } from './metrics/metrics.module.js';
+import { StorageModule } from './storage/storage.module.js';
 
 @Module({
   imports: [
@@ -48,6 +50,8 @@ import { TenantExportModule } from './tenant-export/tenant-export.module.js';
     OAuthModule,
     RetentionModule,
     TenantExportModule,
+    StorageModule,
+    MetricsModule,
   ],
 })
 export class AppModule {}

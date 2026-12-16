@@ -9,6 +9,7 @@ import { GatewayPage } from './pages/GatewayPage'
 import { IntegrationsPage } from './pages/IntegrationsPage'
 import { NetworkPage } from './pages/NetworkPage'
 import { FuotaPage } from './pages/FuotaPage'
+import { CommandTemplatesPage } from './pages/CommandTemplatesPage'
 import { SpacePage } from './pages/SpacePage'
 import { NetworkServersPage } from './pages/NetworkServersPage'
 import { LoginPage } from './pages/LoginPage'
@@ -29,6 +30,7 @@ export default function App() {
             <Route path="integrations" element={<IntegrationsPage />} />
             <Route path="espace" element={<SpacePage />} />
             <Route path="espace/mises-a-jour" element={<FuotaPage />} />
+            <Route path="espace/ordres" element={<CommandTemplatesPage />} />
             <Route path="reseau" element={<NetworkPage />} />
             <Route path="reseau/serveurs" element={<NetworkServersPage />} />
             <Route path="reseau/:id" element={<GatewayPage />} />

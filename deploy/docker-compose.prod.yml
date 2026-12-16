@@ -69,6 +69,11 @@ services:
       WEBHOOK_ALLOW_PRIVATE: ${WEBHOOK_ALLOW_PRIVATE:-false}
       OPEN_DATA_LICENSE: ${OPEN_DATA_LICENSE:-CC BY 4.0}
       OPEN_DATA_LICENSE_URL: ${OPEN_DATA_LICENSE_URL:-https://creativecommons.org/licenses/by/4.0/deed.fr}
+      # Durée de conservation en jours (0 : sans limite), voir docs/04-exploitation/charge.md.
+      STORAGE_RETENTION_UPLINKS_DAYS: ${STORAGE_RETENTION_UPLINKS_DAYS:-90}
+      STORAGE_RETENTION_MEASUREMENTS_DAYS: ${STORAGE_RETENTION_MEASUREMENTS_DAYS:-0}
+      STORAGE_RETENTION_HOURLY_DAYS: ${STORAGE_RETENTION_HOURLY_DAYS:-0}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
 
   web:
     image: sinusiot-web:${SINUSIOT_IMAGE_TAG:-local}

@@ -510,6 +510,8 @@ export interface QualityReport {
     downMinutes: number
     verdict: Verdict
   }>
+}
+
 /** Ordres aux objets (downlink). */
 export type CommandStatus = 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'EXPIRED' | 'CANCELLED'
 

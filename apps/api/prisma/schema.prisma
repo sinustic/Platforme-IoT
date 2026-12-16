@@ -33,18 +33,18 @@ model Tenant {
   parent     Tenant?  @relation("Subtenants", fields: [parentId], references: [id], onDelete: Restrict)
   subtenants Tenant[] @relation("Subtenants")
 
-  projects        Project[]
-  profiles        DeviceProfile[]
-  devices         Device[]
-  memberships     Membership[]
-  apiKeys         ApiKey[]
-  mqttCredentials MqttCredential[]
-  alertRules      AlertRule[]
-  alerts          Alert[]
-  webhooks        Webhook[]
-  networkLink     NetworkLink?
-  fuotaCampaigns  FuotaCampaign[]
-  dashboardShares DashboardShare[]
+  projects         Project[]
+  profiles         DeviceProfile[]
+  devices          Device[]
+  memberships      Membership[]
+  apiKeys          ApiKey[]
+  mqttCredentials  MqttCredential[]
+  alertRules       AlertRule[]
+  alerts           Alert[]
+  webhooks         Webhook[]
+  networkLink      NetworkLink?
+  fuotaCampaigns   FuotaCampaign[]
+  dashboardShares  DashboardShare[]
   commands         DeviceCommand[]
   commandTemplates CommandTemplate[]
 
@@ -107,14 +107,14 @@ model Device {
   joinEui          String?   @map("join_eui")
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  project    Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  profile    DeviceProfile?  @relation(fields: [profileId], references: [id], onDelete: SetNull)
-  alertRules AlertRule[]
-  alerts     Alert[]
-  webhooks   Webhook[]
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project         Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  profile         DeviceProfile?   @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  alertRules      AlertRule[]
+  alerts          Alert[]
+  webhooks        Webhook[]
   alertConditions AlertCondition[]
-  commands   DeviceCommand[]
+  commands        DeviceCommand[]
 
   @@unique([source, externalId])
   @@index([tenantId])
@@ -582,6 +582,8 @@ model DashboardShare {
 
   @@index([tenantId])
   @@map("dashboard_shares")
+}
+
 /// Suivi d'un ordre envoyé à un objet (downlink).
 enum CommandStatus {
   /// En file : dans le serveur réseau (LoRaWAN, part au prochain message d'un objet de classe A) ou en attente de l'objet (envoi direct).

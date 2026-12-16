@@ -12,6 +12,7 @@ import { FuotaPage } from './pages/FuotaPage'
 import { SpacePage } from './pages/SpacePage'
 import { NetworkServersPage } from './pages/NetworkServersPage'
 import { LoginPage } from './pages/LoginPage'
+import { CoveragePage } from './pages/CoveragePage'
 
 // La carte (Leaflet) n'est chargée qu'à la demande.
 const MapPage = lazy(() => import('./pages/MapPage'))
@@ -31,6 +32,8 @@ export default function App() {
             <Route path="espace/mises-a-jour" element={<FuotaPage />} />
             <Route path="reseau" element={<NetworkPage />} />
             <Route path="reseau/serveurs" element={<NetworkServersPage />} />
+            <Route path="reseau/couverture" element={<CoveragePage scope="network" />} />
+            <Route path="carte/couverture" element={<CoveragePage scope="tenant" />} />
             <Route path="reseau/:id" element={<GatewayPage />} />
             <Route
               path="carte"

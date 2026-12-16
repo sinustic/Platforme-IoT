@@ -41,6 +41,8 @@ Plusieurs instances de l'API peuvent tourner : un verrou PostgreSQL garantit qu'
 | `PATCH /network/gateways/:id` | Modifie nom, description, position dans le serveur réseau ; les autres réglages de la passerelle sont gardés |
 | `DELETE /network/gateways/:id` | Retire la passerelle du serveur réseau et de la supervision (`204`) |
 
+La couverture radio mesurée sur le terrain par des objets mappeurs (RSSI et SNR par maille, exports CSV et GeoJSON) est décrite dans [carte de couverture](couverture.md).
+
 Les passerelles créées par SinusIoT vont dans un locataire ChirpStack dédié, « Passerelles du réseau (SinusIoT) », créé au premier besoin et mémorisé avec le serveur. Elles sont partagées : elles relaient les trames de tous les espaces. Toutes ces routes sont réservées à l'opérateur de la plateforme.
 
 ## Configuration

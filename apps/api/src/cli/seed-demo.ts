@@ -397,6 +397,131 @@ for (const d of devices) {
   console.log(`${d.name} : ${rows.length} mesures`);
 }
 
+// Mappeur de terrain : trois tournées de mesure (Cotonou, route de Porto-Novo,
+// Abomey-Calavi) pour la carte de couverture. Niveau reçu simulé d'après la
+// distance aux passerelles (≈ -95 dBm à 1 km, -30 dB par décade).
+const ROUTES: Array<{ daysAgo: number; path: Array<[number, number]> }> = [
+  {
+    daysAgo: 1,
+    path: [
+      [6.3533, 2.3912],
+      [6.3654, 2.4183],
+      [6.3703, 2.4562],
+      [6.3829, 2.4781],
+      [6.4105, 2.5287],
+      [6.4566, 2.5853],
+      [6.4969, 2.6289],
+    ],
+  },
+  {
+    daysAgo: 3,
+    path: [
+      [6.3654, 2.4183],
+      [6.3794, 2.3934],
+      [6.4102, 2.3615],
+      [6.4489, 2.3445],
+      [6.4935, 2.3402],
+      [6.5512, 2.3301],
+    ],
+  },
+  {
+    daysAgo: 5,
+    path: [
+      [6.3488, 2.4006],
+      [6.3591, 2.4378],
+      [6.3712, 2.4105],
+      [6.3561, 2.3801],
+      [6.3683, 2.3602],
+      [6.3488, 2.4006],
+    ],
+  },
+];
+const located = [
+  { id: GW.cotonou, at: [6.3654, 2.4183] },
+  { id: GW.portoNovo, at: [6.5023, 2.6036] },
+] as const;
+const km = (a: readonly number[], b: readonly number[]) => {
+  const dLat = (b[0] - a[0]) * 111.32;
+  const dLon = (b[1] - a[1]) * 111.32 * Math.cos((a[0] * Math.PI) / 180);
+  return Math.hypot(dLat, dLon);
+};
+const mapper = await prisma.device.create({
+  data: {
+    tenantId: tenant.id,
+    name: 'Mappeur de terrain',
+    source: 'chirpstack',
+    externalId: 'a840410001810099',
+    lastSeenAt: new Date(now - 26 * 3600_000),
+  },
+});
+const mapperRows: Array<{
+  time: Date;
+  deviceId: string;
+  name: string;
+  valueNum: number;
+}> = [];
+const mapperUplinks = [];
+let fCnt = 0;
+for (const route of ROUTES) {
+  let t = now - route.daysAgo * 86400_000 - 2 * 3600_000;
+  for (let s = 0; s < route.path.length - 1; s++) {
+    const [a, b] = [route.path[s], route.path[s + 1]];
+    const n = Math.max(1, Math.round(km(a, b) / 0.12)); // un point tous les ~120 m
+    for (let k = 0; k < n; k++) {
+      const p: [number, number] = [
+        a[0] + ((b[0] - a[0]) * k) / n + noise(0.0006),
+        a[1] + ((b[1] - a[1]) * k) / n + noise(0.0006),
+      ];
+      t += 15_000;
+      const heard = located
+        .map((g) => {
+          const d = Math.max(km(p, g.at), 0.05);
+          const rssi = Math.round(-95 - 30 * Math.log10(d) + noise(8));
+          const snr = Math.round(Math.min(10, rssi + 117 + noise(3)) * 10) / 10;
+          return { gatewayId: g.id, rssi, snr };
+        })
+        .filter((h) => h.snr > -19 && h.rssi > -132);
+      if (!heard.length) continue;
+      const time = new Date(t);
+      mapperRows.push(
+        {
+          time,
+          deviceId: mapper.id,
+          name: 'latitude',
+          valueNum: Math.round(p[0] * 1e6) / 1e6,
+        },
+        {
+          time,
+          deviceId: mapper.id,
+          name: 'longitude',
+          valueNum: Math.round(p[1] * 1e6) / 1e6,
+        },
+        { time, deviceId: mapper.id, name: 'battery.voltage', valueNum: 4.05 },
+      );
+      mapperUplinks.push({
+        time,
+        messageId: `demo:mapper:${t}`,
+        deviceId: mapper.id,
+        receivedAt: time,
+        protocol: 'lorawan',
+        transport: {
+          protocol: 'lorawan',
+          devEui: 'a840410001810099',
+          fCnt: fCnt++,
+          spreadingFactor: sfFor(Math.max(...heard.map((h) => h.snr))),
+          frequencyHz: 868_100_000,
+          gateways: heard,
+        },
+      });
+    }
+  }
+}
+await prisma.measurement.createMany({ data: mapperRows, skipDuplicates: true });
+await prisma.uplink.createMany({ data: mapperUplinks, skipDuplicates: true });
+console.log(
+  `Mappeur de terrain : ${mapperUplinks.length} points de couverture`,
+);
+
 // Règles et alertes : la détection des objets muets s'ajoutera dès que l'API tourne.
 const silence = await prisma.alertRule.create({
   data: {

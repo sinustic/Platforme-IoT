@@ -1716,3 +1716,37 @@ section > .panel {
   align-items: center;
   gap: 0.25rem 0.5rem;
 }
+
+/* Couverture radio */
+.page-coverage {
+  max-inline-size: none;
+}
+.coverage-map,
+.coverage-map .leaflet-container {
+  min-block-size: 560px;
+}
+.coverage-filters select {
+  inline-size: auto;
+}
+.coverage-legend {
+  align-items: center;
+}
+.legend-title {
+  font-weight: 600;
+}
+.legend-swatch {
+  display: inline-block;
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: 3px;
+}
+.legend-gateway {
+  background: var(--ochre);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.coverage-tables {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+}

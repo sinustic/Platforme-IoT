@@ -33,7 +33,7 @@ describe('montant du mois', () => {
   };
 
   it('forfait + objets actifs + SMS au-delà des inclus', () => {
-    expect(charges(grid, { activeDevices: 12, smsPlatform: 14 })).toEqual({
+    expect(charges(grid, { billedDevices: 12, smsPlatform: 14 })).toEqual({
       fee: 5000,
       devices: 3600,
       smsBilled: 4,
@@ -43,7 +43,7 @@ describe('montant du mois', () => {
   });
 
   it('aucun SMS facturé sous le seuil inclus', () => {
-    expect(charges(grid, { activeDevices: 0, smsPlatform: 3 }).total).toBe(
+    expect(charges(grid, { billedDevices: 0, smsPlatform: 3 }).total).toBe(
       5000,
     );
   });
@@ -66,8 +66,11 @@ describe('export CSV', () => {
         smsIncluded: 0,
         smsPrice: 0,
       },
+      billingMode: 'ACTIVE',
       declaredDevices: 5,
+      enabledDevices: 5,
       activeDevices: 4,
+      billedDevices: 4,
       messages: 120,
       smsPlatform: 0,
       charges: { fee: 0, devices: 1200, sms: 0, smsBilled: 0, total: 1200 },
@@ -78,7 +81,7 @@ describe('export CSV', () => {
     const lines = csv.split('\r\n');
     expect(lines[0].startsWith('﻿mois;espace')).toBe(true);
     expect(lines[1]).toBe(
-      `2026-11;"'=Labo; test";labo;Éducation;clos;5;4;120;0;300;0;0;0;1200;0;1200`,
+      `2026-11;"'=Labo; test";labo;Éducation;clos;actifs;5;5;4;4;120;0;300;0;0;0;1200;0;1200`,
     );
   });
 });

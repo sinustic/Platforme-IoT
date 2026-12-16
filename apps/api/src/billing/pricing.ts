@@ -7,7 +7,8 @@ export interface Pricing {
 }
 
 export interface UsageCounts {
-  activeDevices: number;
+  /** Objets facturés selon le mode de comptage. */
+  billedDevices: number;
   smsPlatform: number;
 }
 
@@ -28,12 +29,12 @@ export const NO_PRICING: Pricing = {
 };
 
 /**
- * Montant du mois : forfait + objets actifs × prix par objet + SMS de la
+ * Montant du mois : forfait + objets facturés × prix par objet + SMS de la
  * plateforme au-delà de ceux inclus × prix du SMS.
  */
 export function charges(pricing: Pricing, usage: UsageCounts): Charges {
   const smsBilled = Math.max(0, usage.smsPlatform - pricing.smsIncluded);
-  const devices = usage.activeDevices * pricing.pricePerDevice;
+  const devices = usage.billedDevices * pricing.pricePerDevice;
   const sms = smsBilled * pricing.smsPrice;
   const fee = pricing.monthlyFee;
   return { devices, sms, smsBilled, fee, total: fee + devices + sms };

@@ -31,8 +31,8 @@ export function UsagePage() {
           </p>
           <h1>Offre et usage</h1>
           <p className="muted">
-            Un objet est facturé pour le mois s’il a envoyé au moins un message. Les sous-espaces
-            sont comptés avec l’espace.
+            Usage du mois et montant selon l’offre de l’espace. Les sous-espaces sont comptés avec
+            l’espace.
           </p>
         </div>
         {!isSub && <MonthPicker month={month} onChange={setMonth} />}
@@ -89,8 +89,12 @@ function UsageSummary({ report: r }: { report: UsageReport }) {
         </div>
         <div className="usage-figure">
           <span className="muted small">Objets facturés</span>
-          <strong>{formatCount(r.activeDevices)}</strong>
-          <span className="muted small">sur {formatCount(r.declaredDevices)} enregistrés</span>
+          <strong>{formatCount(r.billedDevices)}</strong>
+          <span className="muted small">
+            {r.billingMode === 'REGISTERED'
+              ? `objets non désactivés, sur ${formatCount(r.declaredDevices)} enregistrés`
+              : `objets qui ont émis, sur ${formatCount(r.declaredDevices)} enregistrés`}
+          </span>
         </div>
         <div className="usage-figure">
           <span className="muted small">Messages reçus</span>
@@ -126,9 +130,9 @@ export function ChargeLines({ report: r }: { report: UsageReport }) {
           </tr>
         )}
         <tr>
-          <th scope="row">Objets actifs</th>
+          <th scope="row">Objets facturés</th>
           <td className="muted">
-            {formatCount(r.activeDevices)} × {formatFcfa(p.pricePerDevice)}
+            {formatCount(r.billedDevices)} × {formatFcfa(p.pricePerDevice)}
           </td>
           <td className="num">{formatFcfa(r.charges.devices)}</td>
         </tr>
@@ -162,7 +166,13 @@ function SpacesTable({ report: r }: { report: UsageReport }) {
             <tr>
               <th scope="col">Espace</th>
               <th scope="col" className="num">
-                Objets actifs
+                Facturés
+              </th>
+              <th scope="col" className="num">
+                Ont émis
+              </th>
+              <th scope="col" className="num">
+                Non désactivés
               </th>
               <th scope="col" className="num">
                 Enregistrés
@@ -176,7 +186,9 @@ function SpacesTable({ report: r }: { report: UsageReport }) {
             {r.spaces.map((s, i) => (
               <tr key={s.tenantId}>
                 <td>{i === 0 ? s.name : `↳ ${s.name}`}</td>
+                <td className="num">{formatCount(s.billedDevices)}</td>
                 <td className="num">{formatCount(s.activeDevices)}</td>
+                <td className="num">{formatCount(s.enabledDevices)}</td>
                 <td className="num">{formatCount(s.declaredDevices)}</td>
                 <td className="num">{formatCount(s.messages)}</td>
               </tr>
@@ -216,7 +228,7 @@ function History({ reports }: { reports: UsageReport[] }) {
                 <tr key={r.month}>
                   <td>{monthLabel(r.month)}</td>
                   <td>{r.plan?.name ?? 'Aucune'}</td>
-                  <td className="num">{formatCount(r.activeDevices)}</td>
+                  <td className="num">{formatCount(r.billedDevices)}</td>
                   <td className="num">{formatFcfa(r.charges.total)}</td>
                 </tr>
               ))}

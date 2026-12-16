@@ -1,4 +1,7 @@
 -- CreateEnum
+CREATE TYPE "BillingMode" AS ENUM ('ACTIVE', 'REGISTERED');
+
+-- CreateEnum
 CREATE TYPE "PlanCode" AS ENUM ('EDUCATION', 'STARTUP', 'ENTERPRISE');
 
 -- AlterTable
@@ -9,6 +12,7 @@ CREATE TABLE "plans" (
     "code" "PlanCode" NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
+    "billing_mode" "BillingMode" NOT NULL DEFAULT 'ACTIVE',
     "price_per_device" INTEGER NOT NULL,
     "monthly_fee" INTEGER NOT NULL DEFAULT 0,
     "sms_included" INTEGER NOT NULL DEFAULT 0,
@@ -27,12 +31,15 @@ CREATE TABLE "usage_statements" (
     "period" DATE NOT NULL,
     "plan_code" "PlanCode",
     "plan_name" TEXT,
+    "billing_mode" "BillingMode" NOT NULL DEFAULT 'ACTIVE',
     "price_per_device" INTEGER NOT NULL DEFAULT 0,
     "monthly_fee" INTEGER NOT NULL DEFAULT 0,
     "sms_included" INTEGER NOT NULL DEFAULT 0,
     "sms_price" INTEGER NOT NULL DEFAULT 0,
     "declared_devices" INTEGER NOT NULL,
+    "enabled_devices" INTEGER NOT NULL DEFAULT 0,
     "active_devices" INTEGER NOT NULL,
+    "billed_devices" INTEGER NOT NULL,
     "messages" INTEGER NOT NULL,
     "sms_platform" INTEGER NOT NULL,
     "amount" INTEGER NOT NULL,
@@ -53,6 +60,7 @@ ALTER TABLE "tenants" ADD CONSTRAINT "tenants_plan_code_fkey" FOREIGN KEY ("plan
 
 -- AddForeignKey
 ALTER TABLE "usage_statements" ADD CONSTRAINT "usage_statements_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
 
 
 -- Offres par défaut : tarif indicatif de 300 FCFA par objet et par mois, à ajuster par l'opérateur.

@@ -6,6 +6,8 @@ import {
   formatCount,
   formatFcfa,
   isMonthOver,
+  BILLING_MODE_LABEL,
+  type BillingMode,
   monthLabel,
   type Plan,
   type PlanCode,
@@ -25,8 +27,8 @@ export function BillingPage() {
         <div>
           <h1>Facturation</h1>
           <p className="muted">
-            Grille des offres et usage mensuel de chaque espace. Un objet est facturé pour le mois
-            s’il a envoyé au moins un message ; les sous-espaces sont comptés avec leur espace.
+            Grille des offres et usage mensuel de chaque espace. Chaque offre précise quels objets
+            sont facturés ; les sous-espaces sont comptés avec leur espace.
           </p>
         </div>
       </header>
@@ -65,6 +67,7 @@ function PlanCard({ plan: p }: { plan: Plan }) {
     const n = (k: string) => Number(f.get(k))
     save.mutate({
       name: f.get('name'),
+      billingMode: f.get('billingMode') as BillingMode,
       pricePerDevice: n('pricePerDevice'),
       monthlyFee: n('monthlyFee'),
       smsIncluded: n('smsIncluded'),
@@ -82,6 +85,7 @@ function PlanCard({ plan: p }: { plan: Plan }) {
           <span className="muted small"> par objet et par mois</span>
         </p>
         <ul className="small plan-terms">
+          <li>Facturés : {BILLING_MODE_LABEL[p.billingMode].toLowerCase()}</li>
           <li>
             {p.monthlyFee > 0 ? `Forfait ${formatFcfa(p.monthlyFee)} par mois` : 'Sans forfait'}
           </li>
@@ -102,6 +106,16 @@ function PlanCard({ plan: p }: { plan: Plan }) {
       <label>
         Nom
         <input name="name" defaultValue={p.name} required minLength={2} maxLength={60} />
+      </label>
+      <label>
+        Objets facturés
+        <select name="billingMode" defaultValue={p.billingMode}>
+          {(Object.keys(BILLING_MODE_LABEL) as BillingMode[]).map((m) => (
+            <option key={m} value={m}>
+              {BILLING_MODE_LABEL[m]}
+            </option>
+          ))}
+        </select>
       </label>
       <label>
         Prix par objet et par mois (FCFA)
@@ -265,7 +279,7 @@ function MonthlyUsage({
                     )}
                   </td>
                   <td className="num">
-                    {formatCount(r.activeDevices)}
+                    {formatCount(r.billedDevices)}
                     <span className="muted small"> / {formatCount(r.declaredDevices)}</span>
                   </td>
                   <td className="num">{formatCount(r.messages)}</td>

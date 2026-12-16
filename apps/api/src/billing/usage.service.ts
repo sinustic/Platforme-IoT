@@ -6,7 +6,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import type { Plan, UsageStatement } from '../generated/prisma/client.js';
+import type {
+  BillingMode,
+  Plan,
+  UsageStatement,
+} from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   isOver,
@@ -23,7 +27,11 @@ export interface SpaceUsage {
   slug: string;
   name: string;
   declaredDevices: number;
+  /** Objets non désactivés par le client. */
+  enabledDevices: number;
   activeDevices: number;
+  /** Objets facturés selon le mode de comptage de l'offre. */
+  billedDevices: number;
   messages: number;
 }
 
@@ -37,8 +45,12 @@ export interface UsageReport {
   provisional: boolean;
   closedAt: Date | null;
   plan: ({ code: string; name: string } & Pricing) | null;
+  /** ACTIVE : objets qui ont émis dans le mois. REGISTERED : objets non désactivés. */
+  billingMode: BillingMode;
   declaredDevices: number;
+  enabledDevices: number;
   activeDevices: number;
+  billedDevices: number;
   messages: number;
   smsPlatform: number;
   charges: Charges;
@@ -127,6 +139,9 @@ export class UsageService {
         period: period.start,
         planCode: (r.plan?.code as Plan['code'] | undefined) ?? null,
         planName: r.plan?.name ?? null,
+        billingMode: r.billingMode,
+        enabledDevices: r.enabledDevices,
+        billedDevices: r.billedDevices,
         ...(r.plan ? pricingOf(r.plan) : NO_PRICING),
         declaredDevices: r.declaredDevices,
         activeDevices: r.activeDevices,
@@ -165,7 +180,10 @@ export class UsageService {
         slug: true,
         name: true,
         parentId: true,
-        _count: { select: { devices: true } },
+        _count: {
+          select: { devices: true },
+        },
+        devices: { where: { enabled: true }, select: { id: true } },
       },
       orderBy: { name: 'asc' },
     });
@@ -196,21 +214,28 @@ export class UsageService {
         .filter((s) => s.id === root.id || s.parentId === root.id)
         // L'espace principal d'abord, puis ses sous-espaces.
         .sort((a, b) => Number(!!a.parentId) - Number(!!b.parentId));
-      const detail: SpaceUsage[] = own.map((s) => ({
-        tenantId: s.id,
-        slug: s.slug,
-        name: s.name,
-        declaredDevices: s._count.devices,
-        activeDevices: byTenant.get(s.id)?.active ?? 0,
-        messages: byTenant.get(s.id)?.messages ?? 0,
-      }));
+      const mode: BillingMode = root.plan?.billingMode ?? 'ACTIVE';
+      const detail: SpaceUsage[] = own.map((s) => {
+        const active = byTenant.get(s.id)?.active ?? 0;
+        const enabled = s.devices.length;
+        return {
+          tenantId: s.id,
+          slug: s.slug,
+          name: s.name,
+          declaredDevices: s._count.devices,
+          enabledDevices: enabled,
+          activeDevices: active,
+          billedDevices: mode === 'REGISTERED' ? enabled : active,
+          messages: byTenant.get(s.id)?.messages ?? 0,
+        };
+      });
       const sum = (f: (s: SpaceUsage) => number) =>
         detail.reduce((n, s) => n + f(s), 0);
       const smsPlatform = own.reduce(
         (n, s) => n + (smsByTenant.get(s.id) ?? 0),
         0,
       );
-      const activeDevices = sum((s) => s.activeDevices);
+      const billedDevices = sum((s) => s.billedDevices);
       const pricing = root.plan ? pricingOf(root.plan) : NO_PRICING;
       return {
         tenantId: root.id,
@@ -222,11 +247,14 @@ export class UsageService {
         plan: root.plan
           ? { code: root.plan.code, name: root.plan.name, ...pricing }
           : null,
+        billingMode: mode,
         declaredDevices: sum((s) => s.declaredDevices),
-        activeDevices,
+        enabledDevices: sum((s) => s.enabledDevices),
+        activeDevices: sum((s) => s.activeDevices),
+        billedDevices,
         messages: sum((s) => s.messages),
         smsPlatform,
-        charges: charges(pricing, { activeDevices, smsPlatform }),
+        charges: charges(pricing, { billedDevices, smsPlatform }),
         currency: 'XOF',
         spaces: detail,
       };
@@ -277,8 +305,11 @@ function fromStatement(s: UsageStatement, period: Period): UsageReport {
       s.planCode && s.planName
         ? { code: s.planCode, name: s.planName, ...pricing }
         : null,
+    billingMode: s.billingMode,
     declaredDevices: s.declaredDevices,
+    enabledDevices: s.enabledDevices,
     activeDevices: s.activeDevices,
+    billedDevices: s.billedDevices,
     messages: s.messages,
     smsPlatform: s.smsPlatform,
     charges: charges(pricing, s),

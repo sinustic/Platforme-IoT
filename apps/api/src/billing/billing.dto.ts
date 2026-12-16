@@ -27,7 +27,15 @@ export class UpdatePlanDto {
   @Length(0, 300)
   description?: string;
 
-  /** Prix par objet actif et par mois (indicatif : 300). */
+  /**
+   * `ACTIVE` : un objet est facturé s'il a envoyé au moins un message dans le mois.
+   * `REGISTERED` : tout objet enregistré et non désactivé par le client est facturé.
+   */
+  @IsOptional()
+  @IsIn(['ACTIVE', 'REGISTERED'])
+  billingMode?: 'ACTIVE' | 'REGISTERED';
+
+  /** Prix par objet facturé et par mois (indicatif : 300). */
   @IsOptional()
   @IsInt()
   @Min(0)

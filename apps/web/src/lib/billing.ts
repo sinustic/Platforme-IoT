@@ -9,8 +9,16 @@ export interface Pricing {
   smsPrice: number
 }
 
+export type BillingMode = 'ACTIVE' | 'REGISTERED'
+
+export const BILLING_MODE_LABEL: Record<BillingMode, string> = {
+  ACTIVE: 'Objets qui ont émis dans le mois',
+  REGISTERED: 'Tous les objets non désactivés',
+}
+
 export interface Plan extends Pricing {
   code: PlanCode
+  billingMode: BillingMode
   name: string
   description: string | null
 }
@@ -20,7 +28,9 @@ export interface SpaceUsage {
   slug: string
   name: string
   declaredDevices: number
+  enabledDevices: number
   activeDevices: number
+  billedDevices: number
   messages: number
 }
 
@@ -32,8 +42,11 @@ export interface UsageReport {
   provisional: boolean
   closedAt: string | null
   plan: ({ code: PlanCode; name: string } & Pricing) | null
+  billingMode: BillingMode
   declaredDevices: number
+  enabledDevices: number
   activeDevices: number
+  billedDevices: number
   messages: number
   smsPlatform: number
   charges: { fee: number; devices: number; sms: number; smsBilled: number; total: number }

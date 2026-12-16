@@ -36,7 +36,13 @@ describe('Offres et comptage de l’usage (e2e)', () => {
       'TRUNCATE usage_statements, notifications, webhook_deliveries, webhooks, alerts, alert_rules, measurements, uplinks, devices, api_keys, memberships, users, tenants CASCADE',
     );
     await prisma.plan.updateMany({
-      data: { pricePerDevice: 300, monthlyFee: 0, smsIncluded: 0, smsPrice: 0 },
+      data: {
+        billingMode: 'ACTIVE',
+        pricePerDevice: 300,
+        monthlyFee: 0,
+        smsIncluded: 0,
+        smsPrice: 0,
+      },
     });
     await prisma.user.create({
       data: {
@@ -51,7 +57,13 @@ describe('Offres et comptage de l’usage (e2e)', () => {
 
   afterAll(async () => {
     await prisma.plan.updateMany({
-      data: { pricePerDevice: 300, monthlyFee: 0, smsIncluded: 0, smsPrice: 0 },
+      data: {
+        billingMode: 'ACTIVE',
+        pricePerDevice: 300,
+        monthlyFee: 0,
+        smsIncluded: 0,
+        smsPrice: 0,
+      },
     });
     await webhooks.idle();
     await app.close();
@@ -124,6 +136,11 @@ describe('Offres et comptage de l’usage (e2e)', () => {
       .patch('/api/v1/plans/STARTUP')
       .set(root)
       .send({ pricePerDevice: -1 })
+      .expect(400);
+    await http
+      .patch('/api/v1/plans/STARTUP')
+      .set(root)
+      .send({ billingMode: 'TOUS' })
       .expect(400);
     await http.patch('/api/v1/plans/GRATUIT').set(root).send({}).expect(400);
 
@@ -307,8 +324,66 @@ describe('Offres et comptage de l’usage (e2e)', () => {
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.headers['content-disposition']).toContain('usage-2026-11.csv');
     expect(csv.text).toContain(
-      '2026-11;Université;univ;Éducation;en cours;4;2;10;2;300;0;1;25;600;25;625',
+      '2026-11;Université;univ;Éducation;en cours;actifs;4;4;2;2;10;2;300;0;1;25;600;25;625',
     );
+  });
+
+  it('compte au choix tous les objets que le client n’a pas désactivés', async () => {
+    const t = await tenant('client', 'Client');
+    await http
+      .put(`/api/v1/tenants/${t}/plan`)
+      .set(root)
+      .send({ planCode: 'STARTUP' })
+      .expect(200);
+    const a = await device(t, 'a');
+    await device(t, 'b'); // muet mais actif
+    const c = await device(t, 'c');
+    await http
+      .patch(`/api/v1/devices/${c}`)
+      .set(root)
+      .send({ enabled: false })
+      .expect(200);
+    await traffic(a, '2026-11-03', 2);
+
+    const before = await http
+      .get(`/api/v1/tenants/${t}/usage?month=2026-11`)
+      .set(root)
+      .expect(200);
+    expect(before.body).toMatchObject({
+      billingMode: 'ACTIVE',
+      billedDevices: 1,
+      charges: { total: 300 },
+    });
+
+    await http
+      .patch('/api/v1/plans/STARTUP')
+      .set(root)
+      .send({ billingMode: 'REGISTERED' })
+      .expect(200);
+    const after = await http
+      .get(`/api/v1/tenants/${t}/usage?month=2026-11`)
+      .set(root)
+      .expect(200);
+    expect(after.body).toMatchObject({
+      billingMode: 'REGISTERED',
+      declaredDevices: 3,
+      enabledDevices: 2,
+      activeDevices: 1,
+      billedDevices: 2,
+      charges: { devices: 600, total: 600 },
+    });
+
+    await http.post('/api/v1/usage/close?month=2026-11').set(root).expect(201);
+    const closed = await http
+      .get(`/api/v1/tenants/${t}/usage?month=2026-11`)
+      .set(root)
+      .expect(200);
+    expect(closed.body).toMatchObject({
+      provisional: false,
+      billingMode: 'REGISTERED',
+      billedDevices: 2,
+      charges: { total: 600 },
+    });
   });
 
   it('fige le relevé d’un mois terminé, qui ne bouge plus ensuite', async () => {

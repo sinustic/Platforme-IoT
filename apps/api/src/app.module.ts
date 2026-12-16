@@ -14,6 +14,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { TenantsModule } from './tenants/tenants.module.js';
 import { SmsModule } from './sms/sms.module.js';
 import { NetworkServersModule } from './network-servers/network-servers.module.js';
+import { SharesModule } from './shares/shares.module.js';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { NetworkServersModule } from './network-servers/network-servers.module.j
     OpenDataModule,
     SmsModule,
     NetworkServersModule,
+    SharesModule,
   ],
 })
 export class AppModule {}

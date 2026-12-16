@@ -66,7 +66,7 @@ describe.skipIf(!url)(
       prisma = app.get(PrismaService);
 
       await prisma.$executeRawUnsafe(
-        'TRUNCATE measurements, uplinks, unknown_devices, devices, device_profiles, projects, api_keys, mqtt_credentials, memberships, users, tenants CASCADE',
+        'TRUNCATE device_commands, measurements, uplinks, unknown_devices, devices, device_profiles, projects, api_keys, mqtt_credentials, memberships, users, tenants CASCADE',
       );
       await prisma.user.create({
         data: {
@@ -211,6 +211,62 @@ describe.skipIf(!url)(
           (n) => n === 5,
         ),
       ).toBe(5);
+    });
+
+    it('publie un ordre à un objet en envoi direct et reçoit son accusé', async () => {
+      const { tenantId, deviceId } = await tenantWithDevice(
+        'delta',
+        'direct',
+        'vanne-1',
+      );
+      const cred = await http
+        .post(`/api/v1/tenants/${tenantId}/mqtt-credentials`)
+        .set(root)
+        .send({ name: 'automate' })
+        .expect(201);
+      expect(cred.body).toMatchObject({
+        downTopic: 'sinusiot/delta/down/{deviceId}',
+        ackTopic: 'sinusiot/delta/ack/{deviceId}',
+      });
+      const device = await connect(cred.body.username, cred.body.password);
+      clients.push(device);
+      const received = new Promise<{ id: string; payloadHex: string }>(
+        (resolve) =>
+          device.on('message', (_t, p) => resolve(JSON.parse(p.toString()))),
+      );
+      const granted = await device.subscribeAsync('sinusiot/delta/down/+', {
+        qos: 1,
+      });
+      expect(granted[0].qos).toBe(1);
+      // Les ordres d'un autre locataire restent hors de portée.
+      await expect(
+        device.subscribeAsync('sinusiot/alpha/down/+'),
+      ).rejects.toThrow();
+
+      const sent = await http
+        .post(`/api/v1/devices/${deviceId}/commands`)
+        .set(root)
+        .send({ fPort: 5, payloadHex: '0a' })
+        .expect(201);
+      expect(sent.body.status).toBe('SENT');
+      const order = await received;
+      expect(order).toMatchObject({ id: sent.body.id, payloadHex: '0a' });
+
+      await device.publishAsync(
+        'sinusiot/delta/ack/vanne-1',
+        JSON.stringify({ id: order.id, ok: true }),
+        { qos: 1 },
+      );
+      const status = await until(
+        async () =>
+          (
+            await prisma.deviceCommand.findUniqueOrThrow({
+              where: { id: order.id },
+            })
+          ).status,
+        (s) => s === 'DELIVERED',
+      );
+      expect(status).toBe('DELIVERED');
     });
 
     it('refuse les connexions anonymes', async () => {

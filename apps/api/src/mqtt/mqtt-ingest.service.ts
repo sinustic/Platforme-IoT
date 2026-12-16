@@ -6,10 +6,17 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { DownlinkEvents } from '../ingest/downlink-events.js';
 import { IngestService } from '../ingest/ingest.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MqttClientService } from './mqtt-client.service.js';
-import { CHIRPSTACK_UP_TOPIC, DIRECT_UP_TOPIC, routeTopic } from './topics.js';
+import {
+  CHIRPSTACK_DOWNLINK_TOPICS,
+  CHIRPSTACK_UP_TOPIC,
+  DIRECT_ACK_TOPIC,
+  DIRECT_UP_TOPIC,
+  routeTopic,
+} from './topics.js';
 
 /** Délais entre les tentatives quand le stockage échoue (base indisponible…). */
 export const RETRY_DELAYS_MS = [500, 2000, 5000];
@@ -31,6 +38,7 @@ export class MqttIngestService implements OnModuleInit {
     private readonly ingest: IngestService,
     private readonly prisma: PrismaService,
     private readonly mqtt: MqttClientService,
+    private readonly downlinks: DownlinkEvents,
   ) {}
 
   /** Modifiable pour les tests. */
@@ -42,7 +50,12 @@ export class MqttIngestService implements OnModuleInit {
       return;
     }
     this.mqtt.register(
-      [CHIRPSTACK_UP_TOPIC, DIRECT_UP_TOPIC].map((t) => `$share/sinusiot/${t}`),
+      [
+        CHIRPSTACK_UP_TOPIC,
+        DIRECT_UP_TOPIC,
+        ...CHIRPSTACK_DOWNLINK_TOPICS,
+        DIRECT_ACK_TOPIC,
+      ].map((t) => `$share/sinusiot/${t}`),
       '',
       (topic, payload) => this.handle(topic, payload),
     );
@@ -64,6 +77,21 @@ export class MqttIngestService implements OnModuleInit {
       try {
         if (route.kind === 'chirpstack') {
           await this.ingest.fromChirpstack(body);
+        } else if (route.kind === 'chirpstack-downlink') {
+          await this.downlinks.emit({
+            kind: 'chirpstack',
+            event: route.event,
+            body,
+          });
+        } else if (route.kind === 'direct-ack') {
+          const tenantId = await this.tenantIdOf(route.tenantSlug);
+          if (!tenantId) return;
+          await this.downlinks.emit({
+            kind: 'direct-ack',
+            tenantId,
+            deviceId: route.deviceId,
+            body,
+          });
         } else {
           const tenantId = await this.tenantIdOf(route.tenantSlug);
           if (!tenantId) {

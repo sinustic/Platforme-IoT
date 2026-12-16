@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { StateBadge } from '../components/DeviceBits'
+import { CommandsPanel } from '../components/CommandsPanel'
 import { ExportCsv } from '../components/ExportCsv'
 import { SeriesChart } from '../components/SeriesChart'
 import { AlertList } from './AlertsPage'
@@ -41,7 +42,7 @@ const SOURCE_LABEL: Record<string, string> = {
 
 export function DeviceDetailPage() {
   const { id } = useParams()
-  const { role } = useSession()
+  const { role, me } = useSession()
   const device = useQuery({
     queryKey: ['device', id],
     queryFn: () => api<Device>(`/devices/${id}`),
@@ -124,6 +125,15 @@ export function DeviceDetailPage() {
         <h2 id="export-title">Exporter les mesures</h2>
         <ExportCsv path={`/devices/${d.id}/measurements/export.csv`} label="Télécharger le CSV" />
       </section>
+
+      {(d.source === 'chirpstack' || d.source === 'direct') && (
+        <CommandsPanel
+          device={d}
+          canSend={canAct(role, 'OPERATOR')}
+          canSendFree={me.isSuperAdmin || canAct(role, 'ADMIN')}
+          canManageTemplates={me.isSuperAdmin || canAct(role, 'ADMIN')}
+        />
+      )}
 
       {d.source === 'chirpstack' && <LorawanPanel device={d} canEdit={canAct(role, 'OPERATOR')} />}
 

@@ -510,4 +510,48 @@ export interface QualityReport {
     downMinutes: number
     verdict: Verdict
   }>
+/** Ordres aux objets (downlink). */
+export type CommandStatus = 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'EXPIRED' | 'CANCELLED'
+
+export type ParamType = 'u8' | 'u16' | 'u32' | 'i8' | 'i16' | 'i32'
+
+export interface CommandParam {
+  label: string
+  unit?: string | null
+  type: ParamType
+  min: number
+  max: number
+}
+
+export interface CommandTemplate {
+  id: string
+  tenantId: string
+  name: string
+  description: string | null
+  fPort: number
+  payloadHex: string
+  confirmed: boolean
+  param: CommandParam | null
+  createdAt: string
+}
+
+export interface DeviceCommand {
+  id: string
+  deviceId: string
+  templateId: string | null
+  label: string
+  value: number | null
+  transport: 'lorawan' | 'direct'
+  fPort: number
+  payloadHex: string
+  confirmed: boolean
+  status: CommandStatus
+  error: string | null
+  createdById: string | null
+  createdByName?: string | null
+  viaApiKey: boolean
+  createdAt: string
+  expiresAt: string
+  sentAt: string | null
+  deliveredAt: string | null
 }

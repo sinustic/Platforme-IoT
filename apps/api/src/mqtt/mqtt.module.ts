@@ -15,5 +15,6 @@ import { MqttIngestService } from './mqtt-ingest.service.js';
     MqttIngestService,
     MqttCredentialsService,
   ],
+  exports: [MqttClientService],
 })
 export class MqttModule {}

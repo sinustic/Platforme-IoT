@@ -11,16 +11,24 @@ import {
 import { ChirpstackTokenGuard } from '../auth/chirpstack-token.guard.js';
 import { CurrentPrincipal, Public } from '../auth/decorators.js';
 import type { Principal } from '../auth/principal.js';
+import {
+  DownlinkEvents,
+  isChirpstackDownlinkEvent,
+} from './downlink-events.js';
 import { IngestService } from './ingest.service.js';
 
 @ApiTags('Ingestion')
 @Controller('ingest')
 export class IngestController {
-  constructor(private readonly ingest: IngestService) {}
+  constructor(
+    private readonly ingest: IngestService,
+    private readonly downlinks: DownlinkEvents,
+  ) {}
 
   /**
    * Intégration HTTP de ChirpStack v4 (encodage JSON), protégée par jeton partagé.
-   * ChirpStack ajoute `?event=up|join|status|...` ; seuls les « up » portent des mesures.
+   * ChirpStack ajoute `?event=up|join|status|...` ; les « up » portent des
+   * mesures, les « txack », « ack » et « log » font avancer les ordres envoyés.
    */
   @Public()
   @UseGuards(ChirpstackTokenGuard)
@@ -30,6 +38,14 @@ export class IngestController {
     @Query('event') event: string | undefined,
     @Body() body: unknown,
   ) {
+    if (isChirpstackDownlinkEvent(event)) {
+      const matched = await this.downlinks.emit({
+        kind: 'chirpstack',
+        event,
+        body,
+      });
+      return { accepted: matched };
+    }
     if (event && event !== 'up') {
       return { accepted: false, reason: `événement ${event} ignoré` };
     }

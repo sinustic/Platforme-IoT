@@ -3,6 +3,7 @@ import { MqttIngestService } from './mqtt-ingest.service.js';
 import type { IngestService } from '../ingest/ingest.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { MqttClientService } from './mqtt-client.service.js';
+import type { DownlinkEvents } from '../ingest/downlink-events.js';
 
 describe('MqttIngestService.handle', () => {
   const ingest = {
@@ -17,6 +18,7 @@ describe('MqttIngestService.handle', () => {
       ),
     },
   };
+  const downlinks = { emit: vi.fn().mockResolvedValue(true) };
   let service: MqttIngestService;
 
   beforeEach(() => {
@@ -25,6 +27,7 @@ describe('MqttIngestService.handle', () => {
       ingest as unknown as IngestService,
       prisma as unknown as PrismaService,
       {} as MqttClientService,
+      downlinks as unknown as DownlinkEvents,
     );
     service.retryDelays = [1, 1];
   });
@@ -39,6 +42,29 @@ describe('MqttIngestService.handle', () => {
       'mqtt',
       { tenantId: 't-alpha' },
     );
+  });
+
+  it('passe les événements d’ordres au module des ordres', async () => {
+    await service.handle(
+      'application/a1/device/a84041000181c2e1/event/txack',
+      Buffer.from('{"queueItemId":"q1"}'),
+    );
+    expect(downlinks.emit).toHaveBeenCalledWith({
+      kind: 'chirpstack',
+      event: 'txack',
+      body: { queueItemId: 'q1' },
+    });
+    await service.handle(
+      'sinusiot/alpha/ack/pompe-1',
+      Buffer.from('{"id":"c1","ok":true}'),
+    );
+    expect(downlinks.emit).toHaveBeenLastCalledWith({
+      kind: 'direct-ack',
+      tenantId: 't-alpha',
+      deviceId: 'pompe-1',
+      body: { id: 'c1', ok: true },
+    });
+    expect(ingest.fromChirpstack).not.toHaveBeenCalled();
   });
 
   it('confie une trame LoRaWAN au format standard au connecteur des serveurs tiers', async () => {

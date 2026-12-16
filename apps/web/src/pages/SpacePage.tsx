@@ -68,6 +68,16 @@ export function SpacePage() {
       {!t.parent && <Subtenants tenant={t} />}
       <LorawanNetwork tenant={t} />
       <Sms tenantId={t.id} />
+      <section aria-labelledby="commands-title">
+        <h2 id="commands-title">Ordres aux objets</h2>
+        <p className="small">
+          <Link to="/espace/ordres">Modèles d’ordres</Link>
+          <span className="muted">
+            {' '}
+            : les ordres que les opérateurs envoient aux objets d’un clic.
+          </span>
+        </p>
+      </section>
     </div>
   )
 }

@@ -17,6 +17,7 @@ import { NetworkServersModule } from './network-servers/network-servers.module.j
 import { QualityModule } from './quality/quality.module.js';
 import { SharesModule } from './shares/shares.module.js';
 import { CoverageModule } from './coverage/coverage.module.js';
+import { CommandsModule } from './commands/commands.module.js';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { CoverageModule } from './coverage/coverage.module.js';
     QualityModule,
     SharesModule,
     CoverageModule,
+    CommandsModule,
   ],
 })
 export class AppModule {}

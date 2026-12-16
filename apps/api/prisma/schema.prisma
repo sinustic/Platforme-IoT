@@ -45,6 +45,8 @@ model Tenant {
   networkLink     NetworkLink?
   fuotaCampaigns  FuotaCampaign[]
   dashboardShares DashboardShare[]
+  commands         DeviceCommand[]
+  commandTemplates CommandTemplate[]
 
   @@index([parentId])
   @@map("tenants")
@@ -105,13 +107,14 @@ model Device {
   joinEui          String?   @map("join_eui")
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  project    Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  profile    DeviceProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project    Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  profile    DeviceProfile?  @relation(fields: [profileId], references: [id], onDelete: SetNull)
   alertRules AlertRule[]
   alerts     Alert[]
   webhooks   Webhook[]
   alertConditions AlertCondition[]
+  commands   DeviceCommand[]
 
   @@unique([source, externalId])
   @@index([tenantId])
@@ -579,4 +582,81 @@ model DashboardShare {
 
   @@index([tenantId])
   @@map("dashboard_shares")
+/// Suivi d'un ordre envoyé à un objet (downlink).
+enum CommandStatus {
+  /// En file : dans le serveur réseau (LoRaWAN, part au prochain message d'un objet de classe A) ou en attente de l'objet (envoi direct).
+  QUEUED
+  /// Émis par une passerelle (LoRaWAN) ou publié sur MQTT ; final pour un ordre sans accusé.
+  SENT
+  /// Accusé de réception de l'objet.
+  DELIVERED
+  FAILED
+  /// Pas parti avant son échéance.
+  EXPIRED
+  /// Retiré de la file avant son envoi.
+  CANCELLED
+}
+
+/// Ordre envoyé à un objet : démarrer une pompe, changer la cadence de mesure…
+model DeviceCommand {
+  id          String        @id @default(uuid()) @db.Uuid
+  tenantId    String        @map("tenant_id") @db.Uuid
+  deviceId    String        @map("device_id") @db.Uuid
+  /// Modèle d'ordre utilisé (null : ordre libre).
+  templateId  String?       @map("template_id") @db.Uuid
+  /// Libellé affiché dans l'historique (nom du modèle, ou « Ordre libre »).
+  label       String
+  /// Valeur du paramètre du modèle (ex. 15 pour une cadence de 15 min).
+  value       Float?
+  /// lorawan (file du serveur réseau) ou direct (MQTT et lecture par l'API).
+  transport   String
+  /// Port applicatif LoRaWAN (1 à 223), transmis aussi aux objets en envoi direct.
+  fPort       Int           @map("f_port")
+  /// Octets envoyés, en hexadécimal.
+  payloadHex  String        @map("payload_hex")
+  /// L'objet doit accuser réception.
+  confirmed   Boolean       @default(false)
+  status      CommandStatus @default(QUEUED)
+  /// Identifiant de l'élément de file dans le serveur réseau.
+  externalId  String?       @map("external_id")
+  error       String?
+  /// Auteur : compte utilisateur ou clé API.
+  createdById String?       @map("created_by_id") @db.Uuid
+  apiKeyId    String?       @map("api_key_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime      @map("expires_at") @db.Timestamptz(3)
+  sentAt      DateTime?     @map("sent_at") @db.Timestamptz(3)
+  deliveredAt DateTime?     @map("delivered_at") @db.Timestamptz(3)
+  /// Dernier changement d'état.
+  updatedAt   DateTime      @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  device   Device           @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  template CommandTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@index([deviceId, createdAt(sort: Desc)])
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([externalId])
+  @@map("device_commands")
+}
+
+/// Ordre préparé par l'administrateur de l'espace, que les opérateurs envoient d'un clic.
+model CommandTemplate {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  name        String
+  description String?
+  fPort       Int      @map("f_port")
+  /// Début de la charge, en hexadécimal (peut être vide si tout vient du paramètre).
+  payloadHex  String   @map("payload_hex")
+  confirmed   Boolean  @default(false)
+  /// Paramètre ajouté après le début de la charge : { label, unit?, type: u8|u16|u32|i8|i16|i32, min, max }.
+  param       Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  commands DeviceCommand[]
+
+  @@unique([tenantId, name])
+  @@map("command_templates")
 }

@@ -8,7 +8,7 @@ export function Layout() {
   const { me, tenants, tenant, role, selectTenant, logout } = useSession()
   const { pathname } = useLocation()
   // La supervision du réseau ne dépend d'aucun espace.
-  const needsTenant = !pathname.startsWith('/reseau')
+  const needsTenant = !pathname.startsWith('/reseau') && !pathname.startsWith('/facturation')
   return (
     <div className="app">
       <aside className="rail">
@@ -40,6 +40,11 @@ export function Layout() {
             <NavLink to="/reseau" className="rail-nav-platform">
               Réseau
               <OfflineCount />
+            </NavLink>
+          )}
+          {me.isSuperAdmin && (
+            <NavLink to="/facturation" className="rail-nav-platform">
+              Facturation
             </NavLink>
           )}
         </nav>

@@ -8,8 +8,8 @@
 -- 2. Agrégats continus horaires et journaliers (compressés eux aussi) : les
 --    courbes sur des semaines ou des années lisent quelques milliers de lignes
 --    au lieu de millions.
--- 3. La rétention (durée de conservation) est appliquée au démarrage de l'API
---    selon la configuration (STORAGE_RETENTION_*), pas ici, pour rester réglable.
+-- 3. Le plafond de conservation de la plateforme est appliqué au démarrage de
+--    l'API selon la configuration (STORAGE_RETENTION_*), pas ici.
 
 ALTER TABLE measurements SET (
   timescaledb.compress,

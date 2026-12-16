@@ -2,7 +2,7 @@ import { retentionDays } from './retention.js';
 
 describe('retentionDays', () => {
   it('applique les valeurs par défaut', () => {
-    expect(retentionDays('uplinks', {})).toBe(90);
+    expect(retentionDays('uplinks', {})).toBe(0);
     expect(retentionDays('measurements', {})).toBe(0);
     expect(retentionDays('measurements_hourly', {})).toBe(0);
   });

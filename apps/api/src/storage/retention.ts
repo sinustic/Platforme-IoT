@@ -1,8 +1,14 @@
-/** Tables soumises à une durée de conservation réglable. */
+/**
+ * Plafond de conservation pour toute la plateforme, appliqué par TimescaleDB
+ * en supprimant des morceaux entiers (instantané, sans coût de suppression).
+ * La conservation par espace (lot 11c, RETENTION_*_DAYS) reste la règle
+ * métier ; ce plafond est désactivé par défaut et doit rester supérieur ou
+ * égal à la plus longue conservation accordée à un espace.
+ */
 export const RETENTION_TABLES = {
   uplinks: {
     env: 'STORAGE_RETENTION_UPLINKS_DAYS',
-    defaultDays: 90,
+    defaultDays: 0,
     minDays: 30,
     label: 'trames brutes (métadonnées radio et charge utile)',
   },

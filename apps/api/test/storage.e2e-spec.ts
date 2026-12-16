@@ -28,6 +28,7 @@ describe('Stockage des séries temporelles (e2e)', () => {
   let apiKey: Record<string, string>;
 
   beforeAll(async () => {
+    process.env.STORAGE_RETENTION_UPLINKS_DAYS = '90';
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -91,7 +92,10 @@ describe('Stockage des séries temporelles (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Remet la base sans plafond de conservation pour les autres tests.
+    await app.get(StorageService).applyRetention('uplinks', 0);
     delete process.env.METRICS_TOKEN;
+    delete process.env.STORAGE_RETENTION_UPLINKS_DAYS;
     await app.close();
   });
 

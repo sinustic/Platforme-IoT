@@ -541,6 +541,23 @@ await prisma.webhookDelivery.createMany({
   ],
 });
 
+// Tableau de bord partagé en lecture seule (lien /partage/<jeton>, sans compte).
+await prisma.dashboardShare.create({
+  data: {
+    tenantId: tenant.id,
+    title: 'Eau et météo de la commune',
+    description:
+      'Niveaux d’eau et relevés météo transmis à la mairie, actualisés chaque minute.',
+    token: 'demo-partage-mairie-000000000000',
+    deviceIds: ['a840410001810006', 'a840410001810001', 'a840410001810003'].map(
+      (eui) => created.get(eui)!,
+    ),
+    measurements: ['water_level', 'temperature', 'humidity', 'rain_mm'],
+    viewCount: 12,
+    lastViewedAt: new Date(now - 25 * minute),
+  },
+});
+
 // Université avec un sous-espace par cours ; le compte démo en est administrateur.
 const univ = await prisma.tenant.create({
   data: {
@@ -652,5 +669,6 @@ for (const [ci, c] of courses.entries()) {
 }
 
 console.log(`\nConnexion : ${EMAIL} / ${PASSWORD}`);
+console.log('Tableau partagé : /partage/demo-partage-mairie-000000000000');
 console.log(`Supervision réseau : ${NETWORK_EMAIL} / ${PASSWORD}`);
 await prisma.$disconnect();

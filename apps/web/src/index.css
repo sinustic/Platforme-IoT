@@ -1767,6 +1767,8 @@ td.is-ko {
 }
 .quality-table td {
   white-space: nowrap;
+}
+
 /* Couverture radio */
 .page-coverage {
   max-inline-size: none;
@@ -1799,6 +1801,8 @@ td.is-ko {
   display: grid;
   gap: 1.5rem;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+}
+
 /* Règles d'alerte enrichies (jalon 10b) : relance, essai daté, actions. */
 .rule-note {
   display: block;
@@ -1814,6 +1818,8 @@ td.is-ko {
 }
 .rule-actions .link + .link {
   margin-left: 0.75rem;
+}
+
 /* Ordres aux objets */
 .commands {
   display: grid;

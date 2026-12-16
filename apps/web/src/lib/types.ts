@@ -160,6 +160,7 @@ export interface Alert {
   openedAt: string
   acknowledgedAt: string | null
   resolvedAt: string | null
+  reminderCount: number
   device: { id: string; name: string }
   rule: { id: string; name: string; kind: AlertRule['kind'] }
   acknowledgedBy: { id: string; name: string } | null

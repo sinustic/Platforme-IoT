@@ -102,6 +102,9 @@ export function AlertList({
                 ? `Du ${formatDateTime(a.openedAt)} au ${formatDateTime(a.resolvedAt)}`
                 : `Depuis ${formatAgo(a.openedAt)}`}
               {a.acknowledgedBy && `. Pris en charge par ${a.acknowledgedBy.name}`}
+              {a.status === 'OPEN' &&
+                a.reminderCount > 0 &&
+                `. ${a.reminderCount} relance${a.reminderCount > 1 ? 's' : ''} envoyée${a.reminderCount > 1 ? 's' : ''}`}
             </p>
           </div>
           <div className="alert-action">

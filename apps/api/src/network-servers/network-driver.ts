@@ -4,6 +4,7 @@ import {
   type CsActivation,
   type CsDevice,
   type CsDeviceInput,
+  type CsDownlinkInput,
   type CsDeviceProfile,
   type CsFuotaInput,
   type CsFuotaState,
@@ -15,6 +16,7 @@ import {
 export type NetworkDeviceProfile = CsDeviceProfile;
 export type NetworkDevice = CsDevice;
 export type NetworkDeviceInput = CsDeviceInput;
+export type NetworkDownlinkInput = CsDownlinkInput;
 export type NetworkActivation = CsActivation;
 export type NetworkGateway = CsGateway;
 export type NetworkFuotaInput = CsFuotaInput;
@@ -44,6 +46,10 @@ export interface NetworkDriver {
   setDeviceKey(devEui: string, appKey: string): Promise<void>;
   getActivation(devEui: string): Promise<NetworkActivation | null>;
   listDevices(applicationId: string): Promise<NetworkDevice[]>;
+  /** Met un ordre dans la file de l'objet ; renvoie l'identifiant de l'élément. */
+  enqueueDownlink(d: NetworkDownlinkInput): Promise<string>;
+  /** Vide la file de l'objet. */
+  flushDownlinks(devEui: string): Promise<void>;
   deviceProfileFuota(
     id: string,
   ): Promise<{ region: string; supportsFuota: boolean } | null>;

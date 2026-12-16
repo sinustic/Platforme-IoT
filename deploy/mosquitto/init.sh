@@ -46,10 +46,14 @@ acl gateway-bridge subscribePattern 'eu868/gateway/#'
 # grâce au rôle dynsec-admin fourni par le plugin.
 role sinusiot-api
 # Abonnements partagés ($share/sinusiot/...) : plusieurs instances de l'API se répartissent les messages.
-for t in 'application/+/device/+/event/up' 'eu868/gateway/#' 'sinusiot/+/up/+'; do
+for t in 'application/+/device/+/event/up' 'eu868/gateway/#' 'sinusiot/+/up/+' \
+  'application/+/device/+/event/txack' 'application/+/device/+/event/ack' \
+  'application/+/device/+/event/log' 'sinusiot/+/ack/+'; do
   acl sinusiot-api subscribePattern "$t"
   acl sinusiot-api subscribePattern "\$share/sinusiot/$t"
 done
+# Ordres vers les objets en envoi direct.
+acl sinusiot-api publishClientSend 'sinusiot/+/down/+'
 
 client chirpstack "$MQTT_CHIRPSTACK_PASSWORD" chirpstack
 client gateway-bridge "$MQTT_GATEWAY_BRIDGE_PASSWORD" gateway-bridge

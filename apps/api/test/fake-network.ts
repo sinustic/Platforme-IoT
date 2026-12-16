@@ -1,6 +1,7 @@
 import type {
   NetworkActivation,
   NetworkDevice,
+  NetworkDownlinkInput,
   NetworkDeviceProfile,
   NetworkDriver,
   NetworkFuotaInput,
@@ -22,6 +23,8 @@ export class FakeNetwork {
   /** Profils qui activent la mise à jour par radio. */
   fuotaProfiles = new Set<string>();
   fuotas = new Map<string, NetworkFuotaInput & { state: NetworkFuotaState }>();
+  /** Files d'ordres, par DevEUI. */
+  queues = new Map<string, Array<NetworkDownlinkInput & { id: string }>>();
   /** Fait échouer l'enregistrement de la clé (test de compensation). */
   failKeys = false;
   private n = 0;
@@ -38,6 +41,7 @@ export class FakeNetwork {
     this.failKeys = false;
     this.fuotaProfiles = new Set();
     this.fuotas = new Map();
+    this.queues = new Map();
   }
 
   driver(url: string, token: string): NetworkDriver {
@@ -124,6 +128,21 @@ export class FakeNetwork {
             (d) => d.applicationId === applicationId,
           ),
         ),
+      enqueueDownlink: (d) => {
+        guard();
+        if (!this.devices.has(d.devEui))
+          throw new Error('object does not exist');
+        const id = `00000000-0000-4000-8000-${String(++this.n).padStart(12, '0')}`;
+        const q = this.queues.get(d.devEui) ?? [];
+        q.push({ ...d, id });
+        this.queues.set(d.devEui, q);
+        return Promise.resolve(id);
+      },
+      flushDownlinks: (devEui) => {
+        guard();
+        this.queues.delete(devEui);
+        return Promise.resolve();
+      },
       deviceProfileFuota: (id) => {
         const p = this.profiles.find((x) => x.id === id);
         return ok(

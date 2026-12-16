@@ -10,17 +10,27 @@ import {
 } from '@nestjs/common';
 import { ChirpstackTokenGuard } from '../auth/chirpstack-token.guard.js';
 import { CurrentPrincipal, Public } from '../auth/decorators.js';
-import type { Principal } from '../auth/principal.js';
+import { canIngest, type Principal } from '../auth/principal.js';
+import { NoAudit } from '../audit/audit.interceptor.js';
+import {
+  DownlinkEvents,
+  isChirpstackDownlinkEvent,
+} from './downlink-events.js';
 import { IngestService } from './ingest.service.js';
 
 @ApiTags('Ingestion')
+@NoAudit()
 @Controller('ingest')
 export class IngestController {
-  constructor(private readonly ingest: IngestService) {}
+  constructor(
+    private readonly ingest: IngestService,
+    private readonly downlinks: DownlinkEvents,
+  ) {}
 
   /**
    * Intégration HTTP de ChirpStack v4 (encodage JSON), protégée par jeton partagé.
-   * ChirpStack ajoute `?event=up|join|status|...` ; seuls les « up » portent des mesures.
+   * ChirpStack ajoute `?event=up|join|status|...` ; les « up » portent des
+   * mesures, les « txack », « ack » et « log » font avancer les ordres envoyés.
    */
   @Public()
   @UseGuards(ChirpstackTokenGuard)
@@ -30,6 +40,14 @@ export class IngestController {
     @Query('event') event: string | undefined,
     @Body() body: unknown,
   ) {
+    if (isChirpstackDownlinkEvent(event)) {
+      const matched = await this.downlinks.emit({
+        kind: 'chirpstack',
+        event,
+        body,
+      });
+      return { accepted: matched };
+    }
     if (event && event !== 'up') {
       return { accepted: false, reason: `événement ${event} ignoré` };
     }
@@ -44,9 +62,9 @@ export class IngestController {
   @Post('direct')
   @HttpCode(202)
   async direct(@CurrentPrincipal() p: Principal, @Body() body: unknown) {
-    if (p.kind !== 'apiKey') {
+    if (!canIngest(p)) {
       throw new ForbiddenException(
-        'envoi direct : utiliser une clé API (X-API-Key)',
+        'envoi direct : utiliser une clé API (X-API-Key) ou un client OAuth2 avec le droit ingest',
       );
     }
     const { message, result } = await this.ingest.fromDirect(body, 'http', {
@@ -63,9 +81,9 @@ export class IngestController {
   @Post('lorawan')
   @HttpCode(202)
   async lorawan(@CurrentPrincipal() p: Principal, @Body() body: unknown) {
-    if (p.kind !== 'apiKey') {
+    if (!canIngest(p)) {
       throw new ForbiddenException(
-        'serveur réseau tiers : utiliser une clé API (X-API-Key)',
+        'serveur réseau tiers : utiliser une clé API (X-API-Key) ou un client OAuth2 avec le droit ingest',
       );
     }
     const { message, result } = await this.ingest.fromLns(body, {

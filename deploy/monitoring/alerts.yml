@@ -1,0 +1,69 @@
+# Règles d'alerte : visibles dans Prometheus (onglet Alerts) et Grafana.
+# Pour recevoir des SMS ou e-mails, brancher un Alertmanager ou les alertes Grafana.
+groups:
+  - name: sinusiot
+    rules:
+      - alert: ApiInjoignable
+        expr: up{job="sinusiot-api"} == 0
+        for: 2m
+        labels: { severity: critique }
+        annotations:
+          summary: L'API SinusIoT ne répond plus à Prometheus depuis 2 minutes
+
+      - alert: IngestionArretee
+        # Des messages arrivaient il y a une heure, plus rien depuis 15 minutes.
+        expr: >
+          sum(rate(sinusiot_ingest_messages_total{outcome="stored"}[15m])) == 0
+          and sum(rate(sinusiot_ingest_messages_total{outcome="stored"}[1h] offset 1h)) > 0
+        for: 5m
+        labels: { severity: critique }
+        annotations:
+          summary: Plus aucune mesure enregistrée depuis 15 minutes
+
+      - alert: ErreursIngestion
+        expr: >
+          sum(rate(sinusiot_ingest_messages_total{outcome="error"}[5m]))
+          / clamp_min(sum(rate(sinusiot_ingest_messages_total[5m])), 0.001) > 0.01
+        for: 10m
+        labels: { severity: haute }
+        annotations:
+          summary: Plus de 1 % des messages reçus échouent à l'enregistrement
+
+      - alert: EnregistrementLent
+        expr: >
+          histogram_quantile(0.95, sum by (le) (rate(sinusiot_ingest_store_duration_seconds_bucket[5m]))) > 0.5
+        for: 10m
+        labels: { severity: haute }
+        annotations:
+          summary: 5 % des messages mettent plus de 0,5 s à s'enregistrer
+
+      - alert: TacheTimescaleEnEchec
+        expr: max by (job, table) (sinusiot_timescale_job_failed) == 1
+        for: 30m
+        labels: { severity: haute }
+        annotations:
+          summary: "Tâche TimescaleDB {{ $labels.job }} ({{ $labels.table }}) en échec"
+
+      - alert: CompressionEnRetard
+        # Plus de 3 morceaux non compressés : la politique de compression ne suit plus.
+        expr: sinusiot_storage_chunks{table="measurements",state="uncompressed"} > 3
+        for: 1d
+        labels: { severity: moyenne }
+        annotations:
+          summary: Des morceaux de mesures de plus de 7 jours ne sont pas compressés
+
+      - alert: DisquePresquePlein
+        expr: >
+          node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+          / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} < 0.15
+        for: 15m
+        labels: { severity: haute }
+        annotations:
+          summary: Moins de 15 % d'espace libre sur le disque du serveur
+
+      - alert: PostgresInjoignable
+        expr: pg_up == 0
+        for: 2m
+        labels: { severity: critique }
+        annotations:
+          summary: PostgreSQL ne répond plus

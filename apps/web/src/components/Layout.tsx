@@ -8,7 +8,7 @@ export function Layout() {
   const { me, tenants, tenant, role, selectTenant, logout } = useSession()
   const { pathname } = useLocation()
   // La supervision du réseau ne dépend d'aucun espace.
-  const needsTenant = !pathname.startsWith('/reseau')
+  const needsTenant = !pathname.startsWith('/reseau') && !pathname.startsWith('/facturation')
   return (
     <div className="app">
       <aside className="rail">
@@ -34,17 +34,30 @@ export function Layout() {
             {tenant && <AlertCount tenantId={tenant.id} />}
           </NavLink>
           <NavLink to="/carte">Carte</NavLink>
+          <NavLink to="/qualite">Qualité</NavLink>
           {canAct(role, 'OPERATOR') && <NavLink to="/integrations">Intégrations</NavLink>}
-          {canAct(role, 'ADMIN') && <NavLink to="/espace">Espace</NavLink>}
+          {canAct(role, 'ADMIN') && (
+            <NavLink to="/espace" end>
+              Espace
+            </NavLink>
+          )}
+          {canAct(role, 'ADMIN') && <NavLink to="/espace/securite">Sécurité</NavLink>}
           {me.isSuperAdmin && (
             <NavLink to="/reseau" className="rail-nav-platform">
               Réseau
               <OfflineCount />
             </NavLink>
           )}
+          {me.isSuperAdmin && (
+            <NavLink to="/facturation" className="rail-nav-platform">
+              Facturation
+            </NavLink>
+          )}
         </nav>
         <div className="rail-user">
-          <span>{me.name}</span>
+          <NavLink to="/compte" className="rail-account">
+            {me.name}
+          </NavLink>
           <button type="button" className="link" onClick={logout}>
             Se déconnecter
           </button>

@@ -26,6 +26,7 @@ export const TENANT_FIELDS = {
   maxSubtenants: true,
   smsMode: true,
   smsQuotaMonthly: true,
+  planCode: true,
   createdAt: true,
 } satisfies Prisma.TenantSelect;
 

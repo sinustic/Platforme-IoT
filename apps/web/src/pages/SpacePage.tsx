@@ -62,12 +62,28 @@ export function SpacePage() {
             )}
             .
           </p>
+          {!t.parent && (
+            <p className="small">
+              <Link to="/espace/usage">Offre et usage</Link>
+              <span className="muted"> : objets facturés et montant du mois.</span>
+            </p>
+          )}
         </div>
       </header>
       <Members tenant={t} />
       {!t.parent && <Subtenants tenant={t} />}
       <LorawanNetwork tenant={t} />
       <Sms tenantId={t.id} />
+      <section aria-labelledby="commands-title">
+        <h2 id="commands-title">Ordres aux objets</h2>
+        <p className="small">
+          <Link to="/espace/ordres">Modèles d’ordres</Link>
+          <span className="muted">
+            {' '}
+            : les ordres que les opérateurs envoient aux objets d’un clic.
+          </span>
+        </p>
+      </section>
     </div>
   )
 }

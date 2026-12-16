@@ -1,5 +1,6 @@
 import { ApiTags } from '@nestjs/swagger';
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -22,6 +23,49 @@ import {
   UpdateAlertRuleDto,
 } from './alert-rule.dto.js';
 import { AlertsService } from './alerts.service.js';
+import { RANGE_OPERATORS, type Operator } from './conditions.js';
+import type { AlertRule } from '../generated/prisma/client.js';
+
+type RuleShape = Pick<
+  AlertRule,
+  | 'kind'
+  | 'operator'
+  | 'threshold'
+  | 'thresholdHigh'
+  | 'durationMinutes'
+  | 'hysteresis'
+>;
+
+/** Cohérence d'une règle une fois les champs fusionnés (création ou modification). */
+function checkRule(r: RuleShape) {
+  const op = r.operator as Operator | null;
+  const range = !!op && RANGE_OPERATORS.includes(op);
+  if (r.kind === 'RATE' && range)
+    throw new BadRequestException(
+      'une vitesse se compare à un seuil, pas à une plage',
+    );
+  if ((r.kind === 'THRESHOLD' || r.kind === 'RATE') && range) {
+    if (r.thresholdHigh === null || r.threshold === null)
+      throw new BadRequestException(
+        'une plage demande threshold (bas) et thresholdHigh (haut)',
+      );
+    if (r.thresholdHigh <= r.threshold)
+      throw new BadRequestException(
+        'thresholdHigh doit être supérieur à threshold',
+      );
+    if (
+      op === 'outside' &&
+      (r.hysteresis ?? 0) * 2 >= r.thresholdHigh - r.threshold
+    )
+      throw new BadRequestException('hystérésis trop grande pour cette plage');
+  }
+  if (r.kind === 'SILENCE' && (r.durationMinutes || r.hysteresis))
+    throw new BadRequestException(
+      'durée et hystérésis ne s’appliquent pas au silence',
+    );
+  if (r.kind === 'STATE' && r.hysteresis)
+    throw new BadRequestException('pas d’hystérésis pour un état');
+}
 
 @ApiTags('Alertes')
 @Controller()
@@ -61,23 +105,33 @@ export class AlertsController {
       if (!device)
         throw new NotFoundException('objet introuvable dans ce locataire');
     }
-    const threshold = dto.kind === 'THRESHOLD';
-    return this.prisma.alertRule.create({
-      data: {
-        tenantId,
-        deviceId: dto.deviceId ?? null,
-        name: dto.name,
-        kind: dto.kind,
-        severity: dto.severity ?? 'WARNING',
-        measurement: threshold ? dto.measurement : null,
-        operator: threshold ? dto.operator : null,
-        threshold: threshold ? dto.threshold : null,
-        silenceMinutes: threshold ? null : dto.silenceMinutes,
-        smsTo: dto.smsTo ?? [],
-        emailTo: dto.emailTo ?? [],
-        enabled: dto.enabled ?? true,
-      },
-    });
+    const k = dto.kind;
+    const numeric = k === 'THRESHOLD' || k === 'RATE';
+    const range = numeric && RANGE_OPERATORS.includes(dto.operator as Operator);
+    const data = {
+      tenantId,
+      deviceId: dto.deviceId ?? null,
+      name: dto.name,
+      kind: k,
+      severity: dto.severity ?? 'WARNING',
+      measurement: k === 'SILENCE' ? null : (dto.measurement ?? null),
+      operator: numeric ? (dto.operator ?? null) : null,
+      threshold: numeric ? (dto.threshold ?? null) : null,
+      thresholdHigh: range ? (dto.thresholdHigh ?? null) : null,
+      windowMinutes: k === 'RATE' ? (dto.windowMinutes ?? null) : null,
+      stateValue: k === 'STATE' ? (dto.stateValue?.trim() ?? null) : null,
+      durationMinutes: k === 'SILENCE' ? null : dto.durationMinutes || null,
+      hysteresis: numeric ? dto.hysteresis || null : null,
+      silenceMinutes: k === 'SILENCE' ? (dto.silenceMinutes ?? null) : null,
+      smsTo: dto.smsTo ?? [],
+      emailTo: dto.emailTo ?? [],
+      repeatMinutes: dto.repeatMinutes ?? null,
+      maxRepeats: dto.maxRepeats ?? 3,
+      escalateSmsTo: dto.escalateSmsTo ?? [],
+      enabled: dto.enabled ?? true,
+    };
+    checkRule(data);
+    return this.prisma.alertRule.create({ data });
   }
 
   @Patch('alert-rules/:id')
@@ -88,16 +142,84 @@ export class AlertsController {
   ) {
     const rule = await this.ruleFor(p, id);
     this.access.assertTenant(p, rule.tenantId, 'OPERATOR');
-    const threshold = rule.kind === 'THRESHOLD';
-    return this.prisma.alertRule.update({
+    const k = rule.kind;
+    const numeric = k === 'THRESHOLD' || k === 'RATE';
+    const operator = numeric ? (dto.operator ?? rule.operator) : null;
+    const range = RANGE_OPERATORS.includes(operator as Operator);
+    const merged = {
+      kind: k,
+      operator,
+      threshold: numeric ? (dto.threshold ?? rule.threshold) : null,
+      thresholdHigh: range ? (dto.thresholdHigh ?? rule.thresholdHigh) : null,
+      durationMinutes:
+        k === 'SILENCE'
+          ? null
+          : dto.durationMinutes === undefined
+            ? rule.durationMinutes
+            : dto.durationMinutes || null,
+      hysteresis: !numeric
+        ? null
+        : dto.hysteresis === undefined
+          ? rule.hysteresis
+          : dto.hysteresis || null,
+    };
+    checkRule(merged);
+    const conditionChanged = (
+      [
+        'operator',
+        'threshold',
+        'thresholdHigh',
+        'windowMinutes',
+        'stateValue',
+        'durationMinutes',
+        'hysteresis',
+      ] as const
+    ).some((f) => dto[f] !== undefined);
+    const update = this.prisma.alertRule.update({
       where: { id },
       data: {
-        ...dto,
-        operator: threshold ? dto.operator : undefined,
-        threshold: threshold ? dto.threshold : undefined,
-        silenceMinutes: threshold ? undefined : dto.silenceMinutes,
+        name: dto.name,
+        severity: dto.severity,
+        smsTo: dto.smsTo,
+        emailTo: dto.emailTo,
+        enabled: dto.enabled,
+        repeatMinutes: dto.repeatMinutes,
+        maxRepeats: dto.maxRepeats,
+        escalateSmsTo: dto.escalateSmsTo,
+        ...merged,
+        kind: undefined,
+        windowMinutes: k === 'RATE' ? dto.windowMinutes : undefined,
+        stateValue: k === 'STATE' ? dto.stateValue?.trim() : undefined,
+        silenceMinutes: k === 'SILENCE' ? dto.silenceMinutes : undefined,
       },
     });
+    if (!conditionChanged) return update;
+    // Nouvelle condition : les comptes à rebours en cours ne valent plus.
+    const [updated] = await this.prisma.$transaction([
+      update,
+      this.prisma.alertCondition.deleteMany({ where: { ruleId: id } }),
+    ]);
+    return updated;
+  }
+
+  /** Envoi d'essai daté à tous les destinataires de la règle. */
+  @Post('alert-rules/:id/test')
+  @HttpCode(200)
+  async testRule(
+    @CurrentPrincipal() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const rule = await this.ruleFor(p, id);
+    this.access.assertTenant(p, rule.tenantId, 'OPERATOR');
+    if (
+      !rule.smsTo.length &&
+      !rule.emailTo.length &&
+      !rule.escalateSmsTo.length
+    )
+      throw new BadRequestException(
+        'aucun destinataire à prévenir pour cette règle',
+      );
+    return this.alerts.test(rule);
   }
 
   @Delete('alert-rules/:id')

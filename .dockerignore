@@ -4,7 +4,10 @@
 **/.env.*
 !**/.env.example
 **/*.tsbuildinfo
-**/coverage
+# Rapports de couverture de tests (pas apps/api/src/coverage, le module de carte de couverture)
+coverage
+apps/*/coverage
+packages/*/coverage
 .git
 deploy/.env
 deploy/backups

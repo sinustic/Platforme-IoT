@@ -5,6 +5,10 @@ export interface Me {
   email: string
   name: string
   isSuperAdmin: boolean
+  /** Double authentification active sur le compte. */
+  mfaEnabled?: boolean
+  /** Double authentification exigée (administrateurs, selon la règle de la plateforme). */
+  mfaRequired?: boolean
   tenants: { id: string; slug: string; name: string; parentId: string | null; role: TenantRole }[]
 }
 
@@ -114,21 +118,41 @@ export interface Series {
 export type AlertSeverity = 'INFO' | 'WARNING' | 'CRITICAL'
 export type AlertStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED'
 
+export type AlertRuleKind = 'THRESHOLD' | 'SILENCE' | 'RATE' | 'STATE'
+export type AlertOperator = 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'outside'
+
 export interface AlertRule {
   id: string
   tenantId: string
   deviceId: string | null
   device: { id: string; name: string } | null
   name: string
-  kind: 'THRESHOLD' | 'SILENCE'
+  kind: AlertRuleKind
   severity: AlertSeverity
   measurement: string | null
-  operator: 'gt' | 'gte' | 'lt' | 'lte' | null
+  operator: AlertOperator | null
   threshold: number | null
+  thresholdHigh: number | null
+  windowMinutes: number | null
+  stateValue: string | null
+  durationMinutes: number | null
+  hysteresis: number | null
   silenceMinutes: number | null
   smsTo: string[]
   emailTo: string[]
+  repeatMinutes: number | null
+  maxRepeats: number
+  escalateSmsTo: string[]
+  lastTestAt: string | null
+  lastTestOk: boolean | null
   enabled: boolean
+}
+
+export interface AlertRuleTest {
+  text: string
+  sentAt: string
+  ok: boolean
+  results: { channel: 'SMS' | 'EMAIL'; to: string; ok: boolean; error: string | null }[]
 }
 
 export interface Alert {
@@ -140,6 +164,7 @@ export interface Alert {
   openedAt: string
   acknowledgedAt: string | null
   resolvedAt: string | null
+  reminderCount: number
   device: { id: string; name: string }
   rule: { id: string; name: string; kind: AlertRule['kind'] }
   acknowledgedBy: { id: string; name: string } | null
@@ -399,4 +424,140 @@ export interface FuotaDetail extends FuotaCampaign {
     warning: string | null
     error: string | null
   }>
+}
+
+/** Indicateurs de qualité de service d'un espace (GET /tenants/:id/quality). */
+export type Verdict = 'ok' | 'ko' | 'na'
+
+export interface QualityTargets {
+  deliveryRate: number
+  alertDelaySeconds: number
+  gatewayAvailability: number
+  lowSfShare: number
+  autonomyDays: number
+  continuousDays: number
+}
+
+export interface DeviceQuality {
+  deviceId: string
+  name: string
+  source: string
+  frames: number
+  received: number | null
+  expected: number | null
+  deliveryRate: number | null
+  firstAt: string | null
+  lastAt: string | null
+  longestGapMinutes: number | null
+  continuousDays: number | null
+  lowSfShare: number | null
+  rssi: number | null
+  snr: number | null
+  battery: {
+    name: string
+    unit: '%' | 'V'
+    last: number
+    slopePerDay: number
+    spanDays: number
+    /** null : moins d'un jour de mesures, ou batterie stable. */
+    autonomyDays: number | null
+    /** La batterie ne baisse pas sur la période (solaire, secteur). */
+    stable: boolean
+  } | null
+  verdicts: { delivery: Verdict; lowSf: Verdict; autonomy: Verdict; continuous: Verdict }
+}
+
+export interface QualityReport {
+  tenant: { id: string; name: string }
+  from: string
+  to: string
+  gapMinutes: number
+  targets: QualityTargets
+  summary: {
+    devices: number
+    activeDevices: number
+    deliveryRate: number | null
+    devicesMeetingDelivery: number
+    devicesWithFrameCounter: number
+    lowSfShare: number | null
+    continuousDaysMin: number | null
+    autonomyDaysMin: number | null
+    alerts: {
+      count: number
+      medianSeconds: number | null
+      p95Seconds: number | null
+      maxSeconds: number | null
+      withinTarget: number
+    }
+    gatewaysMinAvailability: number | null
+    verdicts: Record<
+      'delivery' | 'lowSf' | 'alertDelay' | 'availability' | 'continuous' | 'autonomy',
+      Verdict
+    >
+  }
+  devices: DeviceQuality[]
+  alertDelays: Array<{
+    alertId: string
+    deviceId: string
+    deviceName: string
+    rule: string
+    measuredAt: string
+    smsAt: string
+    delaySeconds: number
+  }>
+  gateways: Array<{
+    id: string
+    name: string
+    state: string
+    availability: number | null
+    outages: number
+    downMinutes: number
+    verdict: Verdict
+  }>
+}
+
+/** Ordres aux objets (downlink). */
+export type CommandStatus = 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'EXPIRED' | 'CANCELLED'
+
+export type ParamType = 'u8' | 'u16' | 'u32' | 'i8' | 'i16' | 'i32'
+
+export interface CommandParam {
+  label: string
+  unit?: string | null
+  type: ParamType
+  min: number
+  max: number
+}
+
+export interface CommandTemplate {
+  id: string
+  tenantId: string
+  name: string
+  description: string | null
+  fPort: number
+  payloadHex: string
+  confirmed: boolean
+  param: CommandParam | null
+  createdAt: string
+}
+
+export interface DeviceCommand {
+  id: string
+  deviceId: string
+  templateId: string | null
+  label: string
+  value: number | null
+  transport: 'lorawan' | 'direct'
+  fPort: number
+  payloadHex: string
+  confirmed: boolean
+  status: CommandStatus
+  error: string | null
+  createdById: string | null
+  createdByName?: string | null
+  viaApiKey: boolean
+  createdAt: string
+  expiresAt: string
+  sentAt: string | null
+  deliveredAt: string | null
 }

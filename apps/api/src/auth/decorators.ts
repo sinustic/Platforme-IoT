@@ -15,3 +15,11 @@ export const CurrentPrincipal = createParamDecorator(
   (_data: unknown, ctx: ExecutionContext): Principal =>
     ctx.switchToHttp().getRequest<{ principal: Principal }>().principal,
 );
+
+export const ALLOW_WITHOUT_MFA = 'allowWithoutMfa';
+
+/**
+ * Route accessible à un administrateur qui n'a pas encore activé la double
+ * authentification exigée (consultation du compte et activation).
+ */
+export const AllowWithoutMfa = () => SetMetadata(ALLOW_WITHOUT_MFA, true);

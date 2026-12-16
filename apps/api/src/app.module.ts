@@ -14,11 +14,23 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { TenantsModule } from './tenants/tenants.module.js';
 import { SmsModule } from './sms/sms.module.js';
 import { NetworkServersModule } from './network-servers/network-servers.module.js';
+import { QualityModule } from './quality/quality.module.js';
+import { SharesModule } from './shares/shares.module.js';
+import { CoverageModule } from './coverage/coverage.module.js';
+import { CommandsModule } from './commands/commands.module.js';
+import { AuditModule } from './audit/audit.module.js';
+import { OAuthModule } from './oauth/oauth.module.js';
+import { RetentionModule } from './retention/retention.module.js';
+import { TenantExportModule } from './tenant-export/tenant-export.module.js';
+import { MetricsModule } from './metrics/metrics.module.js';
+import { StorageModule } from './storage/storage.module.js';
+import { BillingModule } from './billing/billing.module.js';
 
 @Module({
   imports: [
     ScheduleModule.forRoot(),
     PrismaModule,
+    AuditModule,
     AuthModule,
     HealthModule,
     TenantsModule,
@@ -32,6 +44,16 @@ import { NetworkServersModule } from './network-servers/network-servers.module.j
     OpenDataModule,
     SmsModule,
     NetworkServersModule,
+    QualityModule,
+    SharesModule,
+    CoverageModule,
+    CommandsModule,
+    OAuthModule,
+    RetentionModule,
+    TenantExportModule,
+    StorageModule,
+    MetricsModule,
+    BillingModule,
   ],
 })
 export class AppModule {}

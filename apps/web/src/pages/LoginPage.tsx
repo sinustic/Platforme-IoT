@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Wordmark } from '../components/Wordmark'
-import { login } from '../lib/session'
+import { login, loginSecondFactor } from '../lib/session'
 
 export function LoginPage({ onLogin }: { onLogin: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  // Jeton intermédiaire : la double authentification attend un code.
+  const [mfaToken, setMfaToken] = useState<string | null>(null)
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -12,9 +14,18 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
     setPending(true)
     setError(null)
     try {
-      await login(String(form.get('email')), String(form.get('password')))
-      onLogin()
+      if (mfaToken) {
+        await loginSecondFactor(mfaToken, String(form.get('code')).trim())
+        onLogin()
+        return
+      }
+      const res = await login(String(form.get('email')), String(form.get('password')))
+      if (res.mfaToken) setMfaToken(res.mfaToken)
+      else onLogin()
     } catch (err) {
+      if (mfaToken && err instanceof Error && /reconnectez-vous/.test(err.message)) {
+        setMfaToken(null)
+      }
       setError(err instanceof Error ? err.message : 'Connexion impossible')
     } finally {
       setPending(false)
@@ -28,23 +39,53 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
       </div>
       <form className="login-form" onSubmit={submit}>
         <Wordmark large />
-        <h1>Se connecter</h1>
-        <label>
-          Adresse e-mail
-          <input name="email" type="email" autoComplete="username" required autoFocus />
-        </label>
-        <label>
-          Mot de passe
-          <input name="password" type="password" autoComplete="current-password" required />
-        </label>
+        {mfaToken ? (
+          <>
+            <h1>Code de vérification</h1>
+            <p className="muted small">
+              Saisissez le code à 6 chiffres affiché par votre application d’authentification, ou
+              l’un de vos codes de secours.
+            </p>
+            <label>
+              Code
+              <input
+                key="code"
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+                autoFocus
+                minLength={6}
+                maxLength={20}
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            <h1>Se connecter</h1>
+            <label>
+              Adresse e-mail
+              <input name="email" type="email" autoComplete="username" required autoFocus />
+            </label>
+            <label>
+              Mot de passe
+              <input name="password" type="password" autoComplete="current-password" required />
+            </label>
+          </>
+        )}
         {error && (
           <p className="form-error" role="alert">
             {error}
           </p>
         )}
         <button className="button" type="submit" disabled={pending}>
-          {pending ? 'Connexion…' : 'Se connecter'}
+          {pending ? 'Connexion…' : mfaToken ? 'Valider' : 'Se connecter'}
         </button>
+        {mfaToken && (
+          <button type="button" className="link" onClick={() => setMfaToken(null)}>
+            Revenir à l’identifiant et au mot de passe
+          </button>
+        )}
         <p className="muted small">
           Pas encore de compte ? L’administrateur de votre organisation vous en crée un.
         </p>

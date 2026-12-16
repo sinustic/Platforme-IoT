@@ -52,7 +52,7 @@ const devices: DemoDevice[] = [
     snr: 7.5,
     gen: (t) => ({
       water_level: 6.2 + 1.4 * Math.sin(day(t)) + noise(0.2),
-      'battery.voltage': 3.61,
+      'battery.voltage': 3.61 + (0.0004 * (now - t)) / 86400_000,
     }),
   },
   {
@@ -67,7 +67,7 @@ const devices: DemoDevice[] = [
       temperature: 3.8 + 0.9 * Math.sin(day(t) * 3) + noise(0.4),
       humidity: 82 + noise(6),
       door_open: Math.random() < 0.05,
-      'battery.voltage': 3.42,
+      'battery.voltage': 3.42 + (0.0003 * (now - t)) / 86400_000,
     }),
   },
   {
@@ -82,7 +82,7 @@ const devices: DemoDevice[] = [
       temperature: 28 + 3.5 * Math.sin(day(t) - 2) + noise(0.8),
       humidity: 76 - 12 * Math.sin(day(t) - 2) + noise(4),
       rain_mm: Math.random() < 0.04 ? Math.round(Math.random() * 120) / 10 : 0,
-      'battery.voltage': 3.55,
+      'battery.voltage': 3.55 + (0.0004 * (now - t)) / 86400_000,
     }),
   },
   {
@@ -117,7 +117,7 @@ const devices: DemoDevice[] = [
     snr: -12.5,
     gen: (t) => ({
       water_level: 2.4 + 0.02 * ((now - t) / -86400_000 + DAYS) + noise(0.05),
-      'battery.voltage': 3.12,
+      'battery.voltage': 3.12 + (0.0006 * (now - t)) / 86400_000,
       'battery.low': true,
     }),
   },
@@ -132,7 +132,8 @@ const devices: DemoDevice[] = [
     gen: (t) => ({
       temperature: 31 + 4 * Math.sin(day(t) - 2) + noise(0.5),
       humidity: 48 + noise(5),
-      'battery.voltage': 3.58,
+      'battery.voltage': 3.58 + (0.00035 * (now - t)) / 86400_000,
+      smoke: false,
     }),
   },
   {
@@ -243,8 +244,7 @@ async function createUplinks(d: DemoDevice, deviceId: string, last: Date) {
   for (let i = 0; i <= steps; i++) {
     const t = last.getTime() - (steps - i) * STEP_MIN * minute;
     if (d.source !== 'chirpstack') {
-      if (i === steps)
-        data.push({ t, transport: { protocol: 'mqtt' }, protocol: 'mqtt' });
+      data.push({ t, transport: { protocol: 'mqtt' }, protocol: 'mqtt' });
       continue;
     }
     const heard = (coverage[d.externalId] ?? [])
@@ -255,6 +255,9 @@ async function createUplinks(d: DemoDevice, deviceId: string, last: Date) {
         snr: Math.round((c.snr + noise(3)) * 10) / 10,
       }));
     if (!heard.length) continue;
+    // Environ 3 % de trames perdues en radio (le compteur fCnt avance quand même).
+    if ((i * 7 + Number.parseInt(d.externalId.slice(-2), 16)) % 37 === 0)
+      continue;
     const best = Math.max(...heard.map((h) => h.snr));
     data.push({
       t,
@@ -290,6 +293,7 @@ await prisma.gateway.createMany({
       latitude: 6.3654,
       longitude: 2.4183,
       state: 'ONLINE',
+      createdAt: new Date(now - 60 * 86400_000),
       lastSeenAt: new Date(now - 20_000),
       stateSince: new Date(now - 3 * 86400_000),
     },
@@ -299,6 +303,7 @@ await prisma.gateway.createMany({
       latitude: 6.5023,
       longitude: 2.6036,
       state: 'ONLINE',
+      createdAt: new Date(now - 60 * 86400_000),
       lastSeenAt: new Date(now - 12_000),
       stateSince: new Date(now - 9 * 86400_000),
     },
@@ -308,6 +313,7 @@ await prisma.gateway.createMany({
       latitude: 7.1782,
       longitude: 2.0667,
       state: 'OFFLINE',
+      createdAt: new Date(now - 60 * 86400_000),
       lastSeenAt: new Date(BOHICON_DOWN_SINCE),
       stateSince: new Date(BOHICON_DOWN_SINCE + 3 * minute),
     },
@@ -317,6 +323,7 @@ await prisma.gateway.createMany({
       latitude: 9.3401,
       longitude: 2.6202,
       state: 'ONLINE',
+      createdAt: new Date(now - 60 * 86400_000),
       lastSeenAt: new Date(now - 25_000),
       stateSince: new Date(now - 26 * 3600_000),
     },
@@ -326,6 +333,7 @@ await prisma.gateway.createMany({
       latitude: 10.3042,
       longitude: 1.3796,
       state: 'NEVER_SEEN',
+      createdAt: new Date(now - 60 * 86400_000),
       stateSince: new Date(now - 2 * 86400_000),
     },
   ],
@@ -397,6 +405,131 @@ for (const d of devices) {
   console.log(`${d.name} : ${rows.length} mesures`);
 }
 
+// Mappeur de terrain : trois tournées de mesure (Cotonou, route de Porto-Novo,
+// Abomey-Calavi) pour la carte de couverture. Niveau reçu simulé d'après la
+// distance aux passerelles (≈ -95 dBm à 1 km, -30 dB par décade).
+const ROUTES: Array<{ daysAgo: number; path: Array<[number, number]> }> = [
+  {
+    daysAgo: 1,
+    path: [
+      [6.3533, 2.3912],
+      [6.3654, 2.4183],
+      [6.3703, 2.4562],
+      [6.3829, 2.4781],
+      [6.4105, 2.5287],
+      [6.4566, 2.5853],
+      [6.4969, 2.6289],
+    ],
+  },
+  {
+    daysAgo: 3,
+    path: [
+      [6.3654, 2.4183],
+      [6.3794, 2.3934],
+      [6.4102, 2.3615],
+      [6.4489, 2.3445],
+      [6.4935, 2.3402],
+      [6.5512, 2.3301],
+    ],
+  },
+  {
+    daysAgo: 5,
+    path: [
+      [6.3488, 2.4006],
+      [6.3591, 2.4378],
+      [6.3712, 2.4105],
+      [6.3561, 2.3801],
+      [6.3683, 2.3602],
+      [6.3488, 2.4006],
+    ],
+  },
+];
+const located = [
+  { id: GW.cotonou, at: [6.3654, 2.4183] },
+  { id: GW.portoNovo, at: [6.5023, 2.6036] },
+] as const;
+const km = (a: readonly number[], b: readonly number[]) => {
+  const dLat = (b[0] - a[0]) * 111.32;
+  const dLon = (b[1] - a[1]) * 111.32 * Math.cos((a[0] * Math.PI) / 180);
+  return Math.hypot(dLat, dLon);
+};
+const mapper = await prisma.device.create({
+  data: {
+    tenantId: tenant.id,
+    name: 'Mappeur de terrain',
+    source: 'chirpstack',
+    externalId: 'a840410001810099',
+    lastSeenAt: new Date(now - 26 * 3600_000),
+  },
+});
+const mapperRows: Array<{
+  time: Date;
+  deviceId: string;
+  name: string;
+  valueNum: number;
+}> = [];
+const mapperUplinks = [];
+let fCnt = 0;
+for (const route of ROUTES) {
+  let t = now - route.daysAgo * 86400_000 - 2 * 3600_000;
+  for (let s = 0; s < route.path.length - 1; s++) {
+    const [a, b] = [route.path[s], route.path[s + 1]];
+    const n = Math.max(1, Math.round(km(a, b) / 0.12)); // un point tous les ~120 m
+    for (let k = 0; k < n; k++) {
+      const p: [number, number] = [
+        a[0] + ((b[0] - a[0]) * k) / n + noise(0.0006),
+        a[1] + ((b[1] - a[1]) * k) / n + noise(0.0006),
+      ];
+      t += 15_000;
+      const heard = located
+        .map((g) => {
+          const d = Math.max(km(p, g.at), 0.05);
+          const rssi = Math.round(-95 - 30 * Math.log10(d) + noise(8));
+          const snr = Math.round(Math.min(10, rssi + 117 + noise(3)) * 10) / 10;
+          return { gatewayId: g.id, rssi, snr };
+        })
+        .filter((h) => h.snr > -19 && h.rssi > -132);
+      if (!heard.length) continue;
+      const time = new Date(t);
+      mapperRows.push(
+        {
+          time,
+          deviceId: mapper.id,
+          name: 'latitude',
+          valueNum: Math.round(p[0] * 1e6) / 1e6,
+        },
+        {
+          time,
+          deviceId: mapper.id,
+          name: 'longitude',
+          valueNum: Math.round(p[1] * 1e6) / 1e6,
+        },
+        { time, deviceId: mapper.id, name: 'battery.voltage', valueNum: 4.05 },
+      );
+      mapperUplinks.push({
+        time,
+        messageId: `demo:mapper:${t}`,
+        deviceId: mapper.id,
+        receivedAt: time,
+        protocol: 'lorawan',
+        transport: {
+          protocol: 'lorawan',
+          devEui: 'a840410001810099',
+          fCnt: fCnt++,
+          spreadingFactor: sfFor(Math.max(...heard.map((h) => h.snr))),
+          frequencyHz: 868_100_000,
+          gateways: heard,
+        },
+      });
+    }
+  }
+}
+await prisma.measurement.createMany({ data: mapperRows, skipDuplicates: true });
+await prisma.uplink.createMany({ data: mapperUplinks, skipDuplicates: true });
+console.log(
+  `Mappeur de terrain : ${mapperUplinks.length} points de couverture`,
+);
+
 // Règles et alertes : la détection des objets muets s'ajoutera dès que l'API tourne.
 const silence = await prisma.alertRule.create({
   data: {
@@ -415,9 +548,14 @@ const cold = await prisma.alertRule.create({
     kind: 'THRESHOLD',
     severity: 'CRITICAL',
     measurement: 'temperature',
-    operator: 'gt',
-    threshold: 6,
+    operator: 'outside',
+    threshold: 2,
+    thresholdHigh: 6,
+    durationMinutes: 30,
+    hysteresis: 0.3,
     smsTo: ['+2290100000000'],
+    lastTestAt: new Date(now - 26 * 3600_000),
+    lastTestOk: true,
   },
 });
 const flood = await prisma.alertRule.create({
@@ -430,9 +568,42 @@ const flood = await prisma.alertRule.create({
     measurement: 'water_level',
     operator: 'gte',
     threshold: 2.9,
+    hysteresis: 0.1,
     smsTo: ['+2290100000000'],
     emailTo: ['astreinte@exemple.bj'],
+    repeatMinutes: 15,
+    maxRepeats: 3,
+    escalateSmsTo: ['+2290100000001'],
   },
+});
+await prisma.alertRule.createMany({
+  data: [
+    {
+      tenantId: tenant.id,
+      deviceId: created.get('a840410001810006'),
+      name: 'Montée rapide des eaux',
+      kind: 'RATE',
+      severity: 'WARNING',
+      measurement: 'water_level',
+      operator: 'gt',
+      threshold: 0.2,
+      windowMinutes: 60,
+      smsTo: ['+2290100000000'],
+    },
+    {
+      tenantId: tenant.id,
+      deviceId: created.get('a840410001810007'),
+      name: 'Départ de feu',
+      kind: 'STATE',
+      severity: 'CRITICAL',
+      measurement: 'smoke',
+      stateValue: 'true',
+      smsTo: ['+2290100000000'],
+      repeatMinutes: 10,
+      maxRepeats: 5,
+      escalateSmsTo: ['+2290100000002'],
+    },
+  ],
 });
 const hour = 3600_000;
 await prisma.alert.createMany({
@@ -446,6 +617,8 @@ await prisma.alert.createMany({
       message:
         '[SinusIoT] Critique : Niveau rivière Ouémé, water_level = 2,93 (seuil ≥ 2,9, Crue).',
       openedAt: new Date(now - 2 * hour),
+      reminderCount: 3,
+      lastNotifiedAt: new Date(now - 1.25 * hour),
     },
     {
       tenantId: tenant.id,
@@ -455,7 +628,7 @@ await prisma.alert.createMany({
       status: 'RESOLVED',
       value: 6.4,
       message:
-        '[SinusIoT] Critique : Chambre froide marché Dantokpa, temperature = 6,4 (seuil > 6, Chaîne du froid).',
+        '[SinusIoT] Critique : Chambre froide marché Dantokpa, temperature = 6,4 depuis 32 min (plage 2 à 6, Chaîne du froid).',
       openedAt: new Date(now - 30 * hour),
       acknowledgedAt: new Date(now - 29.8 * hour),
       acknowledgedById: user.id,
@@ -464,6 +637,35 @@ await prisma.alert.createMany({
   ],
 });
 void silence;
+
+// SMS envoyés à l'ouverture des alertes de seuil : délais mesurés par l'écran Qualité.
+const thresholdAlerts = await prisma.alert.findMany({
+  where: { tenantId: tenant.id, rule: { measurement: { not: null } } },
+  include: { rule: true },
+});
+for (const [i, a] of thresholdAlerts.entries()) {
+  // La mesure déclenchante, puis le SMS moins de deux minutes plus tard.
+  const measuredAt = new Date(a.openedAt.getTime() - (20 + 9 * i) * 1000);
+  await prisma.measurement.create({
+    data: {
+      time: measuredAt,
+      deviceId: a.deviceId,
+      name: a.rule.measurement!,
+      valueNum: a.value,
+    },
+  });
+  await prisma.notification.createMany({
+    data: a.rule.smsTo.map((to) => ({
+      alertId: a.id,
+      channel: 'SMS' as const,
+      to,
+      event: 'opened',
+      ok: true,
+      route: 'platform',
+      sentAt: new Date(a.openedAt.getTime() + (24 + 17 * i) * 1000),
+    })),
+  });
+}
 
 // Données ouvertes et intégrations.
 await prisma.device.update({
@@ -503,6 +705,23 @@ await prisma.webhookDelivery.createMany({
       deliveredAt: new Date(now - 2 * hour + 31_000),
     },
   ],
+});
+
+// Tableau de bord partagé en lecture seule (lien /partage/<jeton>, sans compte).
+await prisma.dashboardShare.create({
+  data: {
+    tenantId: tenant.id,
+    title: 'Eau et météo de la commune',
+    description:
+      'Niveaux d’eau et relevés météo transmis à la mairie, actualisés chaque minute.',
+    token: 'demo-partage-mairie-000000000000',
+    deviceIds: ['a840410001810006', 'a840410001810001', 'a840410001810003'].map(
+      (eui) => created.get(eui)!,
+    ),
+    measurements: ['water_level', 'temperature', 'humidity', 'rain_mm'],
+    viewCount: 12,
+    lastViewedAt: new Date(now - 25 * minute),
+  },
 });
 
 // Université avec un sous-espace par cours ; le compte démo en est administrateur.
@@ -616,5 +835,6 @@ for (const [ci, c] of courses.entries()) {
 }
 
 console.log(`\nConnexion : ${EMAIL} / ${PASSWORD}`);
+console.log('Tableau partagé : /partage/demo-partage-mairie-000000000000');
 console.log(`Supervision réseau : ${NETWORK_EMAIL} / ${PASSWORD}`);
 await prisma.$disconnect();

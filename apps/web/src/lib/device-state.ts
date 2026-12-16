@@ -12,7 +12,10 @@ export const STATE_LABEL: Record<DeviceState, string> = {
   disabled: 'Désactivé',
 }
 
-export function deviceState(device: Device, now = Date.now()): DeviceState {
+export function deviceState(
+  device: Pick<Device, 'enabled' | 'lastSeenAt'>,
+  now = Date.now(),
+): DeviceState {
   if (!device.enabled) return 'disabled'
   if (!device.lastSeenAt) return 'never'
   return now - new Date(device.lastSeenAt).getTime() > SILENT_AFTER_MS ? 'silent' : 'active'

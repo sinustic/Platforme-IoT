@@ -128,6 +128,15 @@ export interface CsDeviceInput {
   disabled?: boolean;
 }
 
+/** Ordre à mettre dans la file d'un objet. */
+export interface CsDownlinkInput {
+  devEui: string;
+  fPort: number;
+  data: Buffer;
+  confirmed: boolean;
+  expiresAt: Date;
+}
+
 export interface CsActivation {
   devAddr: string;
   fCntUp: number;
@@ -602,6 +611,29 @@ export class ChirpstackClient {
         return null;
       throw e;
     }
+  }
+
+  // --- File des ordres (downlink) ---
+
+  async enqueueDownlink(d: CsDownlinkInput): Promise<string> {
+    const item = new devicePb.DeviceQueueItem();
+    item.setDevEui(d.devEui);
+    item.setFPort(d.fPort);
+    item.setConfirmed(d.confirmed);
+    item.setData(new Uint8Array(d.data));
+    item.setExpiresAt(timestampPb.Timestamp.fromDate(d.expiresAt));
+    const req = new devicePb.EnqueueDeviceQueueItemRequest();
+    req.setQueueItem(item);
+    const res = await this.call<devicePb.EnqueueDeviceQueueItemResponse>(
+      (m, o, cb) => this.devices.enqueue(req, m, o, cb),
+    );
+    return res.getId();
+  }
+
+  async flushDownlinks(devEui: string): Promise<void> {
+    const req = new devicePb.FlushDeviceQueueRequest();
+    req.setDevEui(devEui);
+    await this.call((m, o, cb) => this.devices.flushQueue(req, m, o, cb));
   }
 
   async listDevices(applicationId: string): Promise<CsDevice[]> {

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExportCsv } from '../components/ExportCsv'
+import { SharesSection } from '../components/SharesSection'
 import { api } from '../lib/api'
 import { formatAgo, formatDateTime } from '../lib/format'
 import { canAct, useSession } from '../lib/session'
@@ -97,6 +98,8 @@ export function IntegrationsPage() {
           </ul>
         )}
       </section>
+
+      <SharesSection tenantId={tenantId} isAdmin={isAdmin} />
 
       <section aria-labelledby="export-all-title">
         <h2 id="export-all-title">Export de toutes les mesures</h2>

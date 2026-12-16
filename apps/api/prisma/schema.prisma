@@ -111,6 +111,7 @@ model Device {
   alertRules AlertRule[]
   alerts     Alert[]
   webhooks   Webhook[]
+  alertConditions AlertCondition[]
 
   @@unique([source, externalId])
   @@index([tenantId])
@@ -236,6 +237,10 @@ enum AlertKind {
   THRESHOLD
   /// L'objet n'a rien envoyé depuis un délai.
   SILENCE
+  /// Une mesure monte (ou baisse) trop vite : variation par heure sur une fenêtre.
+  RATE
+  /// Une mesure prend un état donné : allumé/éteint ou texte (« ouvert », « alarme »…).
+  STATE
 }
 
 enum AlertSeverity {
@@ -252,31 +257,66 @@ enum AlertStatus {
 
 /// Règle d'alerte d'un locataire, pour un objet ou pour tous ses objets.
 model AlertRule {
-  id             String        @id @default(uuid()) @db.Uuid
-  tenantId       String        @map("tenant_id") @db.Uuid
+  id              String        @id @default(uuid()) @db.Uuid
+  tenantId        String        @map("tenant_id") @db.Uuid
   /// Nul : la règle porte sur tous les objets du locataire.
-  deviceId       String?       @map("device_id") @db.Uuid
-  name           String
-  kind           AlertKind
-  severity       AlertSeverity @default(WARNING)
-  /// Seuil : nom de la mesure, comparaison (gt, gte, lt, lte) et valeur.
-  measurement    String?
-  operator       String?
-  threshold      Float?
+  deviceId        String?       @map("device_id") @db.Uuid
+  name            String
+  kind            AlertKind
+  severity        AlertSeverity @default(WARNING)
+  /// Seuil et vitesse : nom de la mesure, comparaison (gt, gte, lt, lte, between, outside) et valeur.
+  measurement     String?
+  operator        String?
+  threshold       Float?
+  /// Plage (between, outside) : borne haute, `threshold` étant la borne basse.
+  thresholdHigh   Float?        @map("threshold_high")
+  /// Vitesse : fenêtre de calcul de la variation, en minutes (variation exprimée par heure).
+  windowMinutes   Int?          @map("window_minutes")
+  /// État : valeur qui déclenche (« true », « false » ou un texte), comparée sans casse.
+  stateValue      String?       @map("state_value")
+  /// La condition doit tenir sans interruption pendant ce délai avant d'ouvrir l'alerte.
+  durationMinutes Int?          @map("duration_minutes")
+  /// Marge de retour à la normale (même unité que la mesure) : évite les alertes qui clignotent.
+  hysteresis      Float?
   /// Silence : délai sans message, en minutes.
-  silenceMinutes Int?          @map("silence_minutes")
+  silenceMinutes  Int?          @map("silence_minutes")
   /// Numéros au format international (+229…) et adresses e-mail à prévenir.
-  smsTo          String[]      @default([]) @map("sms_to")
-  emailTo        String[]      @default([]) @map("email_to")
-  enabled        Boolean       @default(true)
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  smsTo           String[]      @default([]) @map("sms_to")
+  emailTo         String[]      @default([]) @map("email_to")
+  /// Relance tant que l'alerte n'est pas prise en charge : intervalle et nombre de relances.
+  repeatMinutes   Int?          @map("repeat_minutes")
+  maxRepeats      Int           @default(3) @map("max_repeats")
+  /// Numéros prévenus en plus dès la première relance (escalade).
+  escalateSmsTo   String[]      @default([]) @map("escalate_sms_to")
+  /// Dernier envoi d'essai (bouton « Tester ») et son résultat.
+  lastTestAt      DateTime?     @map("last_test_at") @db.Timestamptz(3)
+  lastTestOk      Boolean?      @map("last_test_ok")
+  enabled         Boolean       @default(true)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  device Device? @relation(fields: [deviceId], references: [id], onDelete: Cascade)
-  alerts Alert[]
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  device        Device?          @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  alerts        Alert[]
+  conditions    AlertCondition[]
+  notifications Notification[]
 
   @@index([tenantId])
   @@map("alert_rules")
+}
+
+/// Condition remplie mais pas encore assez longtemps (règle avec durée) : depuis quand, dernière valeur.
+model AlertCondition {
+  ruleId   String   @map("rule_id") @db.Uuid
+  deviceId String   @map("device_id") @db.Uuid
+  since    DateTime @db.Timestamptz(3)
+  /// Dernière valeur vue (nombre, variation par heure ou état).
+  value    Json?
+
+  rule   AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  device Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([ruleId, deviceId])
+  @@map("alert_conditions")
 }
 
 /// Une alerte : ouverte quand la règle se déclenche, résolue au retour à la normale.
@@ -295,6 +335,9 @@ model Alert {
   acknowledgedAt   DateTime?     @map("acknowledged_at") @db.Timestamptz(3)
   acknowledgedById String?       @map("acknowledged_by_id") @db.Uuid
   resolvedAt       DateTime?     @map("resolved_at") @db.Timestamptz(3)
+  /// Relances déjà envoyées faute de prise en charge, et date du dernier envoi.
+  reminderCount    Int           @default(0) @map("reminder_count")
+  lastNotifiedAt   DateTime?     @map("last_notified_at") @db.Timestamptz(3)
 
   tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   rule           AlertRule      @relation(fields: [ruleId], references: [id], onDelete: Cascade)
@@ -320,10 +363,12 @@ enum NotificationChannel {
 /// Trace de chaque SMS ou e-mail envoyé (ou en échec) pour une alerte.
 model Notification {
   id      String              @id @default(uuid()) @db.Uuid
-  alertId String              @map("alert_id") @db.Uuid
+  /// Nul pour un envoi d'essai : il est alors rattaché à sa règle.
+  alertId String?             @map("alert_id") @db.Uuid
+  ruleId  String?             @map("rule_id") @db.Uuid
   channel NotificationChannel
   to      String
-  /// opened (déclenchement) ou resolved (retour à la normale).
+  /// opened (déclenchement), reminder (relance), resolved (retour à la normale) ou test (essai).
   event   String
   ok      Boolean
   error   String?
@@ -331,9 +376,11 @@ model Notification {
   route   String?
   sentAt  DateTime            @default(now()) @map("sent_at") @db.Timestamptz(3)
 
-  alert Alert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  alert Alert?     @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  rule  AlertRule? @relation(fields: [ruleId], references: [id], onDelete: Cascade)
 
   @@index([alertId])
+  @@index([ruleId])
   @@map("notifications")
 }
 

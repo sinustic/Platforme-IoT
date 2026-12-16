@@ -114,21 +114,41 @@ export interface Series {
 export type AlertSeverity = 'INFO' | 'WARNING' | 'CRITICAL'
 export type AlertStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED'
 
+export type AlertRuleKind = 'THRESHOLD' | 'SILENCE' | 'RATE' | 'STATE'
+export type AlertOperator = 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'outside'
+
 export interface AlertRule {
   id: string
   tenantId: string
   deviceId: string | null
   device: { id: string; name: string } | null
   name: string
-  kind: 'THRESHOLD' | 'SILENCE'
+  kind: AlertRuleKind
   severity: AlertSeverity
   measurement: string | null
-  operator: 'gt' | 'gte' | 'lt' | 'lte' | null
+  operator: AlertOperator | null
   threshold: number | null
+  thresholdHigh: number | null
+  windowMinutes: number | null
+  stateValue: string | null
+  durationMinutes: number | null
+  hysteresis: number | null
   silenceMinutes: number | null
   smsTo: string[]
   emailTo: string[]
+  repeatMinutes: number | null
+  maxRepeats: number
+  escalateSmsTo: string[]
+  lastTestAt: string | null
+  lastTestOk: boolean | null
   enabled: boolean
+}
+
+export interface AlertRuleTest {
+  text: string
+  sentAt: string
+  ok: boolean
+  results: { channel: 'SMS' | 'EMAIL'; to: string; ok: boolean; error: string | null }[]
 }
 
 export interface Alert {
@@ -140,6 +160,7 @@ export interface Alert {
   openedAt: string
   acknowledgedAt: string | null
   resolvedAt: string | null
+  reminderCount: number
   device: { id: string; name: string }
   rule: { id: string; name: string; kind: AlertRule['kind'] }
   acknowledgedBy: { id: string; name: string } | null

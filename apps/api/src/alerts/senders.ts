@@ -78,9 +78,15 @@ export class SmsSender {
         ok: true,
         route: 'platform',
         sentAt: { gte: month },
-        alert: {
-          tenant: { OR: [{ id: ownerId }, { parentId: ownerId }] },
-        },
+        // Alertes, et envois d'essai rattachés à leur règle.
+        OR: [
+          {
+            alert: { tenant: { OR: [{ id: ownerId }, { parentId: ownerId }] } },
+          },
+          {
+            rule: { tenant: { OR: [{ id: ownerId }, { parentId: ownerId }] } },
+          },
+        ],
       },
     });
   }

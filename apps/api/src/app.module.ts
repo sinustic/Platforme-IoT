@@ -16,6 +16,7 @@ import { SmsModule } from './sms/sms.module.js';
 import { NetworkServersModule } from './network-servers/network-servers.module.js';
 import { QualityModule } from './quality/quality.module.js';
 import { SharesModule } from './shares/shares.module.js';
+import { CoverageModule } from './coverage/coverage.module.js';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { SharesModule } from './shares/shares.module.js';
     NetworkServersModule,
     QualityModule,
     SharesModule,
+    CoverageModule,
   ],
 })
 export class AppModule {}

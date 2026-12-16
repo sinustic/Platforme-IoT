@@ -64,6 +64,9 @@ export function NetworkPage() {
           </p>
         </div>
         <div className="form-actions">
+          <Link className="button button-quiet" to="/reseau/couverture">
+            Couverture
+          </Link>
           <Link className="button button-quiet" to="/reseau/serveurs">
             Serveurs réseau
           </Link>

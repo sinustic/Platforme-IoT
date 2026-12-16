@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import { latLngBounds } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -31,7 +31,10 @@ export default function MapPage() {
   return (
     <div className="page page-map">
       <header className="page-head">
-        <h1>Carte</h1>
+        <div>
+          <h1>Carte</h1>
+          <Link to="/carte/couverture">Couverture radio de vos mappeurs</Link>
+        </div>
         <ul className="legend" aria-label="Légende">
           {(['active', 'silent', 'never', 'disabled'] as const).map((s) => (
             <li key={s}>
